@@ -115,7 +115,9 @@ describe("starting a Round", () => {
     expect(prompt).toContain("Raise prices?");
     for (const agent of s.company.agents) expect(prompt).toContain(`- ${agent.name} (`);
     expect(prompt).toMatch(/Addressed in this round: CTO/);
-    expect(prompt).toContain("Reply with only your Message.");
+    expect(prompt).toContain("Reply with your message text only.");
+    expect(prompt).toContain('Do not start it with a heading, a label such as "Message:", or your name.');
+    expect(prompt).not.toContain("Reply with only your Message.");
     expect(prompt).toContain("You may disagree.");
     expect(prompt).toContain("Do not describe your environment.");
     expect(prompt).toContain("Do not call Paperclip APIs or create work during this turn.");

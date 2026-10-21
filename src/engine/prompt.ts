@@ -71,7 +71,7 @@ export function buildTurnPrompt(input: TurnPromptInput): string {
     `Addressed in this round: ${input.addressedNames.join(", ")}. This turn is yours.`,
     [
       "Rules for this turn:",
-      "- Reply with only your Message.",
+      "- Reply with your message text only. Do not start it with a heading, a label such as \"Message:\", or your name.",
       "- You may disagree.",
       "- Do not describe your environment.",
       "- Do not call Paperclip APIs or create work during this turn.",

@@ -286,7 +286,7 @@ This part is carried over from the closed decision "Round engine and turn dispat
   - who was addressed.
 
   **It tells the agent:**
-  - to reply with only its Message;
+  - to reply with its message text only, with no heading, label (such as "Message:") or name in front;
   - that it may disagree;
   - not to describe its environment;
   - not to call Paperclip APIs or create work during the Turn.
