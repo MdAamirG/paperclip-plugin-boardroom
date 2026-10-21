@@ -2,7 +2,7 @@ import { Spinner } from "@paperclipai/plugin-sdk/ui";
 import type { AgentCost, RoomCostsResponse } from "../../api/types.js";
 import { useBoardroomClient } from "../api.js";
 import { ErrorNotice } from "../components/ErrorNotice.js";
-import { capState, formatSpend, formatTokens, type CapState } from "../cost-format.js";
+import { capState, formatCents, formatOutcomes, formatSpend, formatTokens, formatTokensShort, type CapState } from "../cost-format.js";
 import { useAsyncResource } from "../hooks.js";
 import { shortId } from "../format.js";
 import { RegionFrame, type RegionProps } from "./frame.js";
@@ -64,37 +64,54 @@ function CostStrip({ costs }: { costs: RoomCostsResponse }) {
   );
 }
 
+/**
+ * The per-agent panel. It sits in the narrow side column, so it has two columns: the agent (name
+ * cut short with the full name as a tooltip, then short token counts and the Turns it took) and
+ * the spend, right aligned.
+ */
 function AgentCostPanel({ agents }: { agents: AgentCost[] }) {
   if (agents.length === 0) return <p className="br-muted">No Turns have run in this Room yet.</p>;
   return (
-    <div className="br-table-wrap">
-      <table className="br-table" aria-label="Cost per agent">
-        <thead>
-          <tr>
-            <th scope="col">Agent</th>
-            <th scope="col" className="br-num">
-              Spend
-            </th>
-            <th scope="col">Tokens</th>
-            <th scope="col">Turns</th>
-          </tr>
-        </thead>
-        <tbody>
-          {agents.map((agent) => (
+    <table className="br-table br-cost-table" aria-label="Cost per agent">
+      <thead>
+        <tr>
+          <th scope="col">Agent</th>
+          <th scope="col" className="br-num br-cost-spend">
+            Spend
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {agents.map((agent) => {
+          const name = agent.agentName ?? `Removed agent (${shortId(agent.agentId)})`;
+          const zeroSubscription = agent.subscriptionBilled && agent.costCents === 0;
+          return (
             <tr key={agent.agentId} data-agent-id={agent.agentId} data-active-participant={agent.isActiveParticipant ? "true" : "false"}>
               <td>
-                {agent.agentName ?? `Removed agent (${shortId(agent.agentId)})`}
-                {agent.isActiveParticipant ? null : <span className="br-muted br-small"> (no longer in this Room)</span>}
+                <span className="br-truncate" title={agent.isActiveParticipant ? name : `${name} (no longer in this Room)`}>
+                  {name}
+                </span>
+                {agent.isActiveParticipant ? null : <span className="br-cost-line br-muted br-small">No longer in this Room</span>}
+                <span className="br-cost-line br-muted br-small" data-cost-field="tokens" title={formatTokens(agent)}>
+                  {formatTokensShort(agent)}
+                </span>
+                <span className="br-cost-line br-muted br-small" data-cost-field="outcomes">
+                  {formatOutcomes(agent.outcomes)}
+                </span>
               </td>
-              <td className="br-num">{formatSpend(agent.costCents, agent.subscriptionBilled)}</td>
-              <td className="br-small">{formatTokens(agent)}</td>
-              <td className="br-small">
-                {agent.outcomes.posted} replied · {agent.outcomes.silent} silent · {agent.outcomes.failed} failed · {agent.outcomes.skipped} skipped
+              <td className="br-num" data-cost-field="spend">
+                {zeroSubscription ? (
+                  <>
+                    $0 <span className="br-cost-line br-muted br-small">(subscription)</span>
+                  </>
+                ) : (
+                  formatCents(agent.costCents)
+                )}
               </td>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }

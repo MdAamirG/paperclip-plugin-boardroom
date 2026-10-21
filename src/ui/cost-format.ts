@@ -1,4 +1,4 @@
-import type { CostFigures } from "../api/types.js";
+import type { CostFigures, OutcomeCounts } from "../api/types.js";
 
 /** At this share of the turn cap (percent) the cost strip warns. */
 export const CAP_WARNING_PERCENT = 80;
@@ -30,4 +30,30 @@ export function formatTokens(figures: Pick<CostFigures, "inputTokens" | "cachedI
   if (figures.cachedInputTokens > 0) parts.push(`${formatTokenCount(figures.cachedInputTokens)} cached`);
   parts.push(`${formatTokenCount(figures.outputTokens)} out`);
   return parts.join(" · ");
+}
+
+const shortCount = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+
+/** A token count in a few characters, for narrow places: `999`, `1.2K`, `1.3M`. */
+export const formatTokenCountShort = (n: number): string => shortCount.format(n);
+
+/** `1.2M in · 300 cached · 80 out`: `formatTokens` with short counts. */
+export function formatTokensShort(figures: Pick<CostFigures, "inputTokens" | "cachedInputTokens" | "outputTokens">): string {
+  const parts = [`${formatTokenCountShort(figures.inputTokens)} in`];
+  if (figures.cachedInputTokens > 0) parts.push(`${formatTokenCountShort(figures.cachedInputTokens)} cached`);
+  parts.push(`${formatTokenCountShort(figures.outputTokens)} out`);
+  return parts.join(" · ");
+}
+
+const OUTCOME_WORDS: ReadonlyArray<[keyof OutcomeCounts, string]> = [
+  ["posted", "replied"],
+  ["silent", "silent"],
+  ["failed", "failed"],
+  ["skipped", "skipped"],
+];
+
+/** Turn counts by outcome, naming only the outcomes that happened: `2 replied · 1 silent`. */
+export function formatOutcomes(outcomes: OutcomeCounts): string {
+  const parts = OUTCOME_WORDS.filter(([key]) => outcomes[key] > 0).map(([key, word]) => `${outcomes[key]} ${word}`);
+  return parts.length > 0 ? parts.join(" · ") : "No Turns";
 }

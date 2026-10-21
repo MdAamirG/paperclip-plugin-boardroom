@@ -50,6 +50,13 @@ textarea.br-input { resize: vertical; min-height: ${SPACE(24)}; }
 .br-table td { padding: ${SPACE(2.5)} ${SPACE(3)}; border-bottom: thin solid var(--border); vertical-align: middle; }
 .br-table-wrap { overflow-x: auto; }
 .br-num { text-align: right; font-variant-numeric: tabular-nums; }
+.br-truncate { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.br-cost-table { table-layout: fixed; }
+.br-cost-table th, .br-cost-table td { padding-left: ${SPACE(2)}; padding-right: 0; vertical-align: top; }
+.br-cost-table th:first-child, .br-cost-table td:first-child { padding-left: 0; }
+.br-cost-table .br-cost-spend { width: ${SPACE(24)}; text-align: right; }
+.br-cost-line { display: block; overflow-wrap: anywhere; }
+.br-cost-table tbody tr:last-child td { border-bottom: 0; }
 .br-picked { display: flex; flex-direction: column; gap: ${SPACE(1)}; }
 .br-pick-list { display: flex; flex-direction: column; border: thin solid var(--border); border-radius: var(--radius-md, 0.375rem); max-height: ${SPACE(72)}; overflow-y: auto; }
 .br-pick-item { display: flex; align-items: center; gap: ${SPACE(2.5)}; padding: ${SPACE(2)} ${SPACE(3)}; border-bottom: thin solid var(--border); cursor: pointer; }

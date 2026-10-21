@@ -2,9 +2,10 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { AgentCost, RoomCostsResponse, TurnCost } from "../../src/api/types.js";
 import { BoardroomPage } from "../../src/ui/index.js";
-import { capState, formatSpend, formatTokens } from "../../src/ui/cost-format.js";
+import { capState, formatOutcomes, formatSpend, formatTokenCountShort, formatTokens, formatTokensShort } from "../../src/ui/cost-format.js";
 import { CostStripRegion } from "../../src/ui/regions/cost-strip.js";
 import { RoundProgressRegion } from "../../src/ui/regions/round-progress.js";
+import { boardroomCss } from "../../src/ui/styles.js";
 import { TranscriptRegion } from "../../src/ui/regions/transcript.js";
 import { COMPANY_ID, detailFixture, messageFixture, roundFixture, turnFixture } from "../support/ui-fixtures.js";
 import { createMockApi, renderWithBoardroom, sdkUi, type MockBoardroomApi } from "../support/ui.js";
@@ -75,6 +76,22 @@ describe("cost helpers", () => {
     expect(formatTokens({ inputTokens: 1200, cachedInputTokens: 0, outputTokens: 80 })).toBe("1,200 in · 80 out");
     expect(formatTokens({ inputTokens: 1200, cachedInputTokens: 300, outputTokens: 80 })).toBe("1,200 in · 300 cached · 80 out");
   });
+
+  it("shortens token counts for the narrow per-agent panel", () => {
+    expect(formatTokenCountShort(0)).toBe("0");
+    expect(formatTokenCountShort(999)).toBe("999");
+    expect(formatTokenCountShort(1200)).toBe("1.2K");
+    expect(formatTokenCountShort(45_678)).toBe("45.7K");
+    expect(formatTokenCountShort(1_250_000)).toBe("1.3M");
+    expect(formatTokensShort({ inputTokens: 1_234_567, cachedInputTokens: 0, outputTokens: 80 })).toBe("1.2M in · 80 out");
+    expect(formatTokensShort({ inputTokens: 1200, cachedInputTokens: 300, outputTokens: 80 })).toBe("1.2K in · 300 cached · 80 out");
+  });
+
+  it("names only the outcomes a Turn count has", () => {
+    expect(formatOutcomes({ posted: 2, silent: 1, failed: 0, skipped: 0 })).toBe("2 replied · 1 silent");
+    expect(formatOutcomes({ posted: 0, silent: 0, failed: 1, skipped: 3 })).toBe("1 failed · 3 skipped");
+    expect(formatOutcomes({ posted: 0, silent: 0, failed: 0, skipped: 0 })).toBe("No Turns");
+  });
 });
 
 describe("Cost strip", () => {
@@ -127,7 +144,8 @@ describe("Cost strip", () => {
     const strip = await screen.findByTestId("cost-strip");
     expect(within(strip).getByText("$0 (subscription)")).toBeInTheDocument();
     expect(within(strip).getByText("900 in · 100 out")).toBeInTheDocument();
-    expect(within(screen.getByRole("table", { name: "Cost per agent" })).getByText("$0 (subscription)")).toBeInTheDocument();
+    const row = within(screen.getByRole("table", { name: "Cost per agent" })).getAllByRole("row")[1]!;
+    expect(row.querySelector("[data-cost-field=spend]")).toHaveTextContent("$0 (subscription)");
   });
 
   it("lists every agent with spend, tokens and outcome counts, and marks removed Participants", async () => {
@@ -150,12 +168,47 @@ describe("Cost strip", () => {
     expect(rows[0]).not.toHaveTextContent("no longer in this Room");
     expect(rows[0]).toHaveTextContent("$2.50");
     expect(rows[0]).toHaveTextContent("100 in · 50 out");
-    expect(rows[0]).toHaveTextContent("2 replied · 1 silent · 0 failed · 0 skipped");
-    expect(rows[1]).toHaveTextContent("Grace (no longer in this Room)");
+    expect(rows[0]).toHaveTextContent("2 replied · 1 silent");
+    expect(rows[0]).not.toHaveTextContent("failed");
+    expect(rows[1]).toHaveTextContent("Grace");
+    expect(rows[1]).toHaveTextContent("No longer in this Room");
     expect(rows[1]).toHaveTextContent("$0.75");
-    expect(rows[1]).toHaveTextContent("0 replied · 0 silent · 1 failed · 1 skipped");
+    expect(rows[1]).toHaveTextContent("1 failed · 1 skipped");
     expect(rows[1]).toHaveAttribute("data-active-participant", "false");
     expect(rows[2]).toHaveTextContent("Removed agent (a3deadbe)");
+  });
+
+  it("fits a narrow side column: two columns, a truncated name with its full text as a tooltip, and short token counts", async () => {
+    const longName = "Chief Research Officer of Very Long Agent Names";
+    const api = createMockApi().on(
+      "GET",
+      COSTS,
+      costsFixture({
+        agents: [
+          agentCost({ agentId: "a1", agentName: longName, isActiveParticipant: false, costCents: 123456, inputTokens: 1_234_567, cachedInputTokens: 45_000, outputTokens: 9_876, outcomes: { posted: 3, silent: 0, failed: 0, skipped: 0 } }),
+        ],
+      }),
+    );
+    renderStrip(api);
+    const table = await screen.findByRole("table", { name: "Cost per agent" });
+    expect(table).toHaveClass("br-cost-table");
+    expect(within(table).getAllByRole("columnheader").map((th) => th.textContent)).toEqual(["Agent", "Spend"]);
+    const row = within(table).getAllByRole("row")[1]!;
+    const name = row.querySelector(".br-truncate")!;
+    expect(name).toHaveTextContent(longName);
+    expect(name).toHaveAttribute("title", `${longName} (no longer in this Room)`);
+    const tokens = row.querySelector("[data-cost-field=tokens]")!;
+    expect(tokens).toHaveTextContent("1.2M in · 45K cached · 9.9K out");
+    expect(tokens).toHaveAttribute("title", "1,234,567 in · 45,000 cached · 9,876 out");
+    expect(row.querySelector("[data-cost-field=outcomes]")).toHaveTextContent("3 replied");
+    expect(row.querySelector("[data-cost-field=spend]")).toHaveTextContent("$1234.56");
+    expect(row.querySelector("[data-cost-field=spend]")).toHaveClass("br-num");
+  });
+
+  it("styles the per-agent table to stay inside a narrow column", () => {
+    expect(boardroomCss).toMatch(/\.br-cost-table \{[^}]*table-layout: fixed/);
+    expect(boardroomCss).toMatch(/\.br-truncate \{[^}]*text-overflow: ellipsis/);
+    expect(boardroomCss).toMatch(/\.br-num \{[^}]*text-align: right/);
   });
 
   it("says so when no Turn has run", async () => {
