@@ -64,3 +64,14 @@ The screenshots and JSON are kept outside the repo, in the scratch folder `livet
 - `06-room2-cost-{light,dark}-{wide,mid,narrow}.png`: step 6.
 - `07-messages.json`: step 7.
 - `server-log-during-test.txt`: the host log for the whole run.
+
+## Re-check after the sub-task project fix (41f821b)
+
+The plugin was reloaded on the same instance from a fresh `npm pack` of main (upgrade route, `file:` tarball).
+
+| Check | Result |
+| --- | --- |
+| "No project" (`projectId: null`) in a Room with a project | Pass: BOA-7 has no project. |
+| No `projectId` in a Room with a project, no parent | Pass: BOA-8 has the Room's project, as before. |
+| Sub-task of BOA-2, no `projectId`, Room without a project | Pass: BOA-9 has BOA-2's project and is shown as "Sub-task of BOA-2". |
+| Create-work form in a Room without a project, default parent BOA-2 | Pass: the Project field shows BOA-2's project ("Website relaunch"). |
