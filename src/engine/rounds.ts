@@ -11,6 +11,7 @@ import {
   finishRunningTurn,
   getRound,
   getRoom,
+  getRunSnapshot,
   getTurn,
   insertMessage,
   insertRound,
@@ -34,6 +35,7 @@ import {
 import { STOP_CANCEL_REASON } from "../constants.js";
 import { cancelSessionRun } from "../host-features.js";
 import { buildTurnPrompt, type PromptMessage } from "./prompt.js";
+import { runErrorText } from "./run-error.js";
 import { isUuid } from "../api/validation.js";
 
 /** How many of the latest Messages are read for the prompt; `fitTranscript` then trims to the character budget. */
@@ -295,18 +297,40 @@ async function buildPrompt(ctx: PluginContext, room: Room, round: Round, turn: T
 
 /** Turn a live session event into a settlement. Only `done` and `error` end a Turn. */
 function handleSessionEvent(ctx: PluginContext, companyId: string, turnId: string, event: AgentSessionEvent): void {
-  let settlement: TurnSettlement;
+  let settlement: TurnSettlement | Promise<TurnSettlement>;
   if (event.eventType === "done") {
     const text = event.message ?? "";
     settlement = text.trim() === "" ? { outcome: "silent", runId: event.runId } : { outcome: "posted", text, runId: event.runId };
   } else if (event.eventType === "error") {
-    settlement = { outcome: "failed", runId: event.runId, hostMessage: event.message };
+    settlement = failedRunSettlement(ctx, companyId, event);
   } else {
     return;
   }
-  void settleTurn(ctx, companyId, turnId, settlement).catch((error: unknown) => {
-    ctx.logger.error("Boardroom could not settle a Turn", { turnId, error: errorMessage(error) });
-  });
+  void Promise.resolve(settlement)
+    .then((resolved) => settleTurn(ctx, companyId, turnId, resolved))
+    .catch((error: unknown) => {
+      ctx.logger.error("Boardroom could not settle a Turn", { turnId, error: errorMessage(error) });
+    });
+}
+
+/** What a failed Turn says when the run's own error is not known (the host's live event text is `Run <status>`). */
+const RUN_FAILED = "Run failed";
+
+/**
+ * The settlement for a live `error` event. Its text is only `Run <status>`; the run's real error
+ * (`heartbeat_runs.error`, the reason the run page shows) comes in the event payload. When the
+ * payload has none, it is read from the run row; failing that, the event's text, then "Run failed".
+ */
+async function failedRunSettlement(ctx: PluginContext, companyId: string, event: AgentSessionEvent): Promise<TurnSettlement> {
+  let hostMessage = runErrorText(event.payload?.error);
+  if (!hostMessage && isUuid(event.runId)) {
+    try {
+      hostMessage = runErrorText((await getRunSnapshot(ctx.db, companyId, event.runId))?.error);
+    } catch (error) {
+      ctx.logger.warn("Boardroom could not read a failed run's error", { runId: event.runId, error: errorMessage(error) });
+    }
+  }
+  return { outcome: "failed", runId: event.runId, hostMessage: hostMessage ?? runErrorText(event.message) ?? RUN_FAILED };
 }
 
 /**

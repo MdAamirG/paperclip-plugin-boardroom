@@ -10,6 +10,7 @@ import type { RoomDetail, RoundListResponse, SendMessageResponse } from "../../s
 import { listRounds, listTurns } from "../../src/db/index.js";
 import { advanceRound } from "../../src/engine/rounds.js";
 import { TRANSCRIPT_CHAR_BUDGET } from "../../src/engine/prompt.js";
+import { RUN_ERROR_MAX_CHARS } from "../../src/engine/run-error.js";
 import { createBoardroomHarness, type BoardroomHarness } from "../support/harness.js";
 
 let harness: BoardroomHarness | undefined;
@@ -211,6 +212,63 @@ describe("settling a Turn", () => {
     await vi.waitFor(async () => expect((await roundsOf(s))[0]!.status).toBe("completed"));
     expect((await turnsOf(s, started.body.round!.id))[0]).toMatchObject({ status: "finished", outcome: "failed", hostMessage: "adapter crashed" });
     expect(await agentMessages(s)).toEqual([]);
+  });
+
+  describe("failure text from the host", () => {
+    /** The live error event as the host sends it: message `Run <status>`, the run row's error in the payload. */
+    function hostError(s: Setup, payload: Record<string, unknown> | null, message = "Run failed") {
+      const record = s.h.sessionSends[0]!;
+      s.h.simulateSessionEvent(record.sessionId, { runId: record.runId!, seq: 0, eventType: "error", stream: "system", message, payload });
+      return record;
+    }
+
+    async function failedTurn(s: Setup, roundId: string) {
+      await vi.waitFor(async () => expect((await roundsOf(s))[0]!.status).toBe("completed"));
+      return (await turnsOf(s, roundId))[0]!;
+    }
+
+    it("keeps the run's real error from the event payload, not the generic Run failed", async () => {
+      const s = await setup();
+      const started = await send(s, { body: "@CEO anything?", mentions: [s.company.agents[0]!.id] });
+      hostError(s, { status: "failed", error: "grok: not logged in. Run `grok login` first.", errorCode: "adapter_failed" });
+      expect(await failedTurn(s, started.body.round!.id)).toMatchObject({ outcome: "failed", hostMessage: "grok: not logged in. Run `grok login` first." });
+      const entry = s.h.activity.find((e) => e.message === "Turn failed");
+      expect(JSON.stringify(entry)).toContain("grok: not logged in.");
+    });
+
+    it("reads the error from the run row when the event payload has none", async () => {
+      const s = await setup();
+      const started = await send(s, { body: "@CEO anything?", mentions: [s.company.agents[0]!.id] });
+      const record = s.h.sessionSends[0]!;
+      await s.h.sql("UPDATE public.heartbeat_runs SET status = 'failed', error = $2 WHERE id = $1", [record.runId, "Adapter exited with code 1"]);
+      hostError(s, { status: "failed" });
+      expect(await failedTurn(s, started.body.round!.id)).toMatchObject({ hostMessage: "Adapter exited with code 1" });
+    });
+
+    it("falls back to the event's own text when no error is known", async () => {
+      const s = await setup();
+      const started = await send(s, { body: "@CEO anything?", mentions: [s.company.agents[0]!.id] });
+      hostError(s, { status: "failed", error: null });
+      expect(await failedTurn(s, started.body.round!.id)).toMatchObject({ hostMessage: "Run failed" });
+    });
+
+    it("says Run failed when the event has no text either", async () => {
+      const s = await setup();
+      const started = await send(s, { body: "@CEO anything?", mentions: [s.company.agents[0]!.id] });
+      hostError(s, null, null as unknown as string);
+      expect(await failedTurn(s, started.body.round!.id)).toMatchObject({ hostMessage: "Run failed" });
+    });
+
+    it("puts a long multi-line error on one line and cuts it to the limit", async () => {
+      const s = await setup();
+      const started = await send(s, { body: "@CEO anything?", mentions: [s.company.agents[0]!.id] });
+      const long = `  first line\n\n  second\tline ${"x".repeat(2 * RUN_ERROR_MAX_CHARS)}  `;
+      hostError(s, { status: "failed", error: long });
+      const turn = await failedTurn(s, started.body.round!.id);
+      expect(turn.hostMessage!.startsWith("first line second line xxx")).toBe(true);
+      expect(turn.hostMessage!.endsWith("…")).toBe(true);
+      expect(turn.hostMessage!.length).toBe(RUN_ERROR_MAX_CHARS);
+    });
   });
 
   it("ignores chunk and status events", async () => {

@@ -18,6 +18,7 @@ import {
   type RunSnapshot,
   type Turn,
 } from "../db/index.js";
+import { runErrorText } from "./run-error.js";
 import { finishPendingHostWork, settlementsInFlight, settleTurn, type TurnSettlement } from "./rounds.js";
 
 /** A `running` Turn with no run id after this long never reached the host (the worker died mid-start): it is failed. */
@@ -35,7 +36,7 @@ export function settlementForRun(run: Pick<RunSnapshot, "status" | "summary" | "
     const text = run.summary ?? "";
     return text.trim() === "" ? { outcome: "silent", runId } : { outcome: "posted", text, runId };
   }
-  return { outcome: "failed", runId, hostMessage: run.error ?? null };
+  return { outcome: "failed", runId, hostMessage: runErrorText(run.error) };
 }
 
 /** Subscribe to the run events and register the sweep job. Called once from `setup`. */
@@ -92,8 +93,7 @@ export async function handleRunEvent(ctx: PluginContext, event: PluginEvent, wai
       const run = await getRunSnapshot(ctx.db, event.companyId, runId);
       settlement = settlementForRun({ status: "succeeded", summary: run?.summary ?? null, error: null }, runId);
     } else {
-      const error = typeof payload.error === "string" && payload.error !== "" ? payload.error : null;
-      settlement = { outcome: "failed", runId, hostMessage: error };
+      settlement = { outcome: "failed", runId, hostMessage: runErrorText(payload.error) };
     }
     // Won: this handler saved the reply and did the host part itself. Lost: the live event won a moment ago.
     if (await settleTurn(ctx, event.companyId, turn.id, settlement)) {

@@ -9,7 +9,8 @@ import type { AgentSessionEvent } from "@paperclipai/plugin-sdk";
 import type { RoomDetail, SendMessageResponse } from "../../src/api/types.js";
 import { ROUND_SWEEP_JOB_KEY } from "../../src/constants.js";
 import { getRound, listRounds, listTurns } from "../../src/db/index.js";
-import { POSTED_REPAIR_GRACE_SECONDS, STALE_DISPATCH_SECONDS } from "../../src/engine/recovery.js";
+import { POSTED_REPAIR_GRACE_SECONDS, STALE_DISPATCH_SECONDS, settlementForRun } from "../../src/engine/recovery.js";
+import { RUN_ERROR_MAX_CHARS } from "../../src/engine/run-error.js";
 import { createBoardroomHarness, type BoardroomHarness } from "../support/harness.js";
 
 let harness: BoardroomHarness | undefined;
@@ -77,6 +78,16 @@ async function seedRun(
 const sweep = (s: Setup) => s.h.sdk.runJob(ROUND_SWEEP_JOB_KEY);
 
 describe("the sweep job", () => {
+  it("reads a failed run's error from the run row, on one line and cut to the limit", () => {
+    const runId = randomUUID();
+    const settlement = settlementForRun({ status: "failed", summary: null, error: `Timed out\n\tafter ${"z".repeat(2 * RUN_ERROR_MAX_CHARS)}` }, runId);
+    expect(settlement).toMatchObject({ outcome: "failed", runId });
+    const hostMessage = (settlement as { hostMessage: string }).hostMessage;
+    expect(hostMessage.startsWith("Timed out after zzz")).toBe(true);
+    expect(hostMessage).toHaveLength(RUN_ERROR_MAX_CHARS);
+    expect(settlementForRun({ status: "failed", summary: null, error: "   " }, runId)).toMatchObject({ hostMessage: null });
+  });
+
   it("is declared in the manifest to run every minute", async () => {
     const s = await setup();
     expect(s.h.ctx.manifest.jobs).toMatchObject([{ jobKey: ROUND_SWEEP_JOB_KEY, schedule: "* * * * *" }]);
@@ -329,6 +340,16 @@ describe("run events", () => {
     expect(turns[0]).toMatchObject({ status: "finished", outcome: "failed", hostMessage: type === "failed" ? "Adapter crashed" : null });
     expect(turns[1]!.status).toBe("running");
     expect(await agentMessages(s)).toHaveLength(0);
+  });
+
+  it("puts a long run error on one line and cuts it, as the live event does", async () => {
+    const s = await setup();
+    const { roundId, ceo } = await startTwoAgentRound(s);
+    const [first] = await turnsOf(s, roundId);
+    await runEvent(s, "failed", first!.runId!, ceo.id, { error: `Adapter\n  crashed ${"y".repeat(2 * RUN_ERROR_MAX_CHARS)}` });
+    const message = (await turnsOf(s, roundId))[0]!.hostMessage!;
+    expect(message.startsWith("Adapter crashed yyy")).toBe(true);
+    expect(message).toHaveLength(RUN_ERROR_MAX_CHARS);
   });
 
   it("closes the session of a settled Turn", async () => {

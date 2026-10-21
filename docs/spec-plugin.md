@@ -295,7 +295,7 @@ This part is carried over from the closed decision "Round engine and turn dispat
 - **The reply:** the reply is the final text of the session's completion event. If that event was lost, the plugin reads the run's final summary from the runs table instead.
   - A non-empty reply becomes an agent Message, and the Turn is `posted`.
   - An empty reply makes the Turn `silent`.
-  - A failed or cancelled run makes the Turn `failed`.
+  - A failed or cancelled run makes the Turn `failed`. The Turn keeps the run's own error (the reason the run page shows) as its host message, put on one line and cut to 500 characters. The live failure event's text is only "Run <status>", so the error is taken from that event's payload, else from the run's row in the runs table, else that text, else "Run failed". The run events and the sweep take it from their payload and the runs table the same way. (Amended 2026-10-21.)
 - **Rejected sends:** if the host rejects the send (budget, paused agent, agent not invokable), the Turn is `skipped` with reason `not_invokable` and the host message stored word for word. The plugin does not try to tell budget blocks apart, because the structured details are not reliable across the plugin connection. The Round then continues.
 - **Three paths for completion,** all settling a Turn at most once:
   - the live session event;
