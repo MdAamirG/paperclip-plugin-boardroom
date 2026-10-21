@@ -44,14 +44,17 @@ The host puts npm-installed plugins in `~/.paperclip/plugins/`. Every Paperclip 
 
 A new Room needs at least one agent, so add an agent to the company before you choose **New Room**.
 
-To upgrade an installed Boardroom to the latest version, ask the host to upgrade it (an instance admin; the board UI has no upgrade button yet). Rooms and their data are kept:
+To upgrade an installed Boardroom, ask the host to upgrade it. This needs an instance admin; the board UI has no upgrade button yet. Rooms and their data are kept, and new migrations run on start. Always name the version (`"latest"` or an exact one such as `"0.1.1"`): with an empty body the host keeps the version range already installed (`^0.1.0`), so a 0.2.0 release would not be picked up.
 
 ```bash
 # find the plugin id
 curl -s http://localhost:3100/api/plugins | jq -r '.[] | select(.pluginKey == "mdaamirg.boardroom") | .id'
-# upgrade it (add {"version": "0.1.1"} as the body to pin a version)
-curl -s -X POST -H 'Content-Type: application/json' -d '{}' http://localhost:3100/api/plugins/<plugin-id>/upgrade
+# upgrade it, then check that "version" in the answer is the new one
+curl -s -X POST -H 'Content-Type: application/json' -d '{"version": "latest"}' \
+  http://localhost:3100/api/plugins/<plugin-id>/upgrade
 ```
+
+In `authenticated` mode, send the admin's session cookie with both commands (for example `-b 'cookie-name=value'` copied from the browser).
 
 From a local path (for development):
 
@@ -60,6 +63,8 @@ pnpm install
 pnpm build
 paperclipai plugin install /absolute/path/to/paperclip-plugin-boardroom
 ```
+
+That is a first install; on an instance that already has Boardroom it answers 409 "Plugin already installed". To load a new local build into a plugin installed from a local path, run `pnpm build` and then the upgrade call above with an empty body (`-d '{}'`), which reads the stored path again.
 
 ## Capabilities
 

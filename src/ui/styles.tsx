@@ -8,7 +8,8 @@ const SPACE = (n: number) => `calc(var(--spacing, 0.25rem) * ${n})`;
 
 const css = `
 .br-root { display: flex; flex-direction: column; gap: ${SPACE(6)}; padding: ${SPACE(4)}; color: var(--foreground); font-family: var(--font-sans, inherit); font-size: var(--text-sm, 0.875rem); line-height: 1.5; min-width: 0; }
-.br-root h1, .br-root h2, .br-root h3, .br-root p, .br-root dl, .br-root dd, .br-root fieldset { margin: 0; padding: 0; }
+/* Zero specificity, so any br- class rule (such as .br-turn-marker's padding) wins over this reset. */
+:where(.br-root) :where(h1, h2, h3, p, dl, dd, fieldset) { margin: 0; padding: 0; }
 /* Only the plugin's own lists (they carry a br- class) lose their markers. Lists without one are
    Markdown content (the Decision editor and view, Messages, the topic): they keep bullets and numbers. */
 .br-root ul[class*="br-"], .br-root ol[class*="br-"] { margin: 0; padding: 0; list-style: none; }

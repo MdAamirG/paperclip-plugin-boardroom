@@ -15,6 +15,7 @@ All notable changes to this plugin are recorded here. The format follows [Keep a
 - The per-agent cost table fits the side column: agent and spend columns, with short token counts and the Turn outcomes on lines under the agent's name (exact counts in tooltips).
 - Every timestamp in the API is ISO 8601 UTC (`2026-10-21T09:51:15.830Z`). On a real host, timestamps came back as Postgres text in the server's time zone (`2026-10-21 09:51:15.83+00`), which some browsers cannot parse.
 - The reply prompt asks for the reply text without a heading, a label such as "Message:", or the agent's name.
+- Failed and skipped Turn markers keep their padding: the plugin's element reset no longer overrides its own class styles.
 - README: how to upgrade an installed Boardroom.
 
 ### Known limits
