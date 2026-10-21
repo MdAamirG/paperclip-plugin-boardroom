@@ -338,6 +338,7 @@ This part is carried over from the closed decision "Round engine and turn dispat
 - **Linking:** linking an existing issue of the same company records a `linked` work link, and unlinking deletes it. Both are allowed after a Room closes.
 - **The "From Room" chip:** the issue page's plugin toolbar slot shows "From Room: <title>" only when a work link exists for that issue.
 - **The Decision record** is a field on the Room, edited by the Owner or a company owner or admin. There is no Room issue, so there is no document for it.
+- **Who wrote the plan document:** the host's issue document upsert takes no actor (no `actorUserId`, unlike issue creation), and the host writes the document with no creating user. So the `plan` document of follow-up work has a null `createdByUserId` and `updatedByUserId`. The issue itself records the acting user as its creator, and the Room's "Work created" activity entry records who asked for it. The plugin does not work around this (amended 2026-10-21; see the possible host addition below).
 
 ### Cost
 
@@ -403,6 +404,8 @@ These are three separate pull requests to the Paperclip repo, each with its own 
 None of them adds telemetry.
 
 **Order:** cancel, then session attribution, then activity attribution. The second and third are independent of each other.
+
+**Possible later addition (not filed):** attribution on issue document writes. `issues.documents.upsert` would gain an optional `actorUserId`, gated and membership-checked like human-attributed comments, which the host passes to the document service as `createdByUserId` (the document service already accepts it). Boardroom would then pass the acting user when it writes a plan document.
 
 ## Testing Decisions
 
