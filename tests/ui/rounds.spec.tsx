@@ -88,6 +88,65 @@ describe("Transcript: Turn outcome markers", () => {
     expect(within(log).getAllByRole("article")[1]).toHaveTextContent("Ada");
   });
 
+  const transcriptOrder = (log: HTMLElement) =>
+    Array.from(log.children).map((el) => el.getAttribute("data-message-id") ?? `turn:${el.getAttribute("data-turn-id")}`);
+
+  it("keeps Turn markers in Turn order after Stop, though the skipped Turn settled before the cancelled one", async () => {
+    // Stop marks the queued Turn 3 skipped at once; the running Turn 2 is marked failed only when its cancelled run settles.
+    const api = createMockApi()
+      .on("GET", MESSAGES, {
+        messages: [
+          messageFixture({ id: "m1", body: "Question", createdAt: "2026-10-01T09:00:00.000Z" }),
+          messageFixture({ id: "m2", authorKind: "agent", authorId: "agent-1", authorName: "Ada", body: "My view", roundId: "r1", turnId: "t1", createdAt: "2026-10-01T09:01:00.000Z" }),
+          messageFixture({ id: "m3", body: "Let's start over", createdAt: "2026-10-01T09:05:00.000Z" }),
+        ],
+        hasMore: false,
+      })
+      .on("GET", ROUNDS, {
+        rounds: [
+          roundFixture({
+            status: "stopped",
+            turns: [
+              turnFixture({ id: "t1", agentId: "agent-1", agentName: "Ada", status: "finished", outcome: "posted", messageId: "m2", finishedAt: "2026-10-01T09:01:00.000Z" }),
+              turnFixture({ id: "t2", agentId: "agent-2", agentName: "Grace", ord: 2, status: "finished", outcome: "failed", hostMessage: "run cancelled", finishedAt: "2026-10-01T09:02:05.000Z" }),
+              turnFixture({ id: "t3", agentId: "agent-3", agentName: "Linus", ord: 3, status: "finished", outcome: "skipped", skipReason: "stopped", finishedAt: "2026-10-01T09:02:00.000Z" }),
+            ],
+          }),
+        ],
+      });
+    renderTranscript(api);
+    const log = await screen.findByRole("log", { name: "Transcript" });
+    await waitFor(() => expect(within(log).getAllByRole("status")).toHaveLength(2));
+    expect(transcriptOrder(log)).toEqual(["m1", "m2", "turn:t2", "turn:t3", "m3"]);
+  });
+
+  it("puts a stopped Turn's marker after the reply of an earlier Turn whose run settled after the Stop", async () => {
+    // Nobody cancelled Turn 1's run, so it settled normally after the Stop and its reply was kept.
+    const api = createMockApi()
+      .on("GET", MESSAGES, {
+        messages: [
+          messageFixture({ id: "m1", body: "Question", createdAt: "2026-10-01T09:00:00.000Z" }),
+          messageFixture({ id: "m2", authorKind: "agent", authorId: "agent-1", authorName: "Ada", body: "Late reply", roundId: "r1", turnId: "t1", createdAt: "2026-10-01T09:02:06.000Z" }),
+        ],
+        hasMore: false,
+      })
+      .on("GET", ROUNDS, {
+        rounds: [
+          roundFixture({
+            status: "stopped",
+            turns: [
+              turnFixture({ id: "t1", agentId: "agent-1", agentName: "Ada", status: "finished", outcome: "posted", messageId: "m2", finishedAt: "2026-10-01T09:02:05.000Z" }),
+              turnFixture({ id: "t2", agentId: "agent-2", agentName: "Grace", ord: 2, status: "finished", outcome: "skipped", skipReason: "stopped", finishedAt: "2026-10-01T09:02:00.000Z" }),
+            ],
+          }),
+        ],
+      });
+    renderTranscript(api);
+    const log = await screen.findByRole("log", { name: "Transcript" });
+    await waitFor(() => expect(within(log).getAllByRole("status")).toHaveLength(1));
+    expect(transcriptOrder(log)).toEqual(["m1", "m2", "turn:t2"]);
+  });
+
   it("shows no marker for a Turn that ended before the oldest loaded Message", async () => {
     const api = createMockApi()
       .on("GET", MESSAGES, { messages: [messageFixture({ id: "m9", createdAt: "2026-10-01T10:00:00.000Z" })], hasMore: true })

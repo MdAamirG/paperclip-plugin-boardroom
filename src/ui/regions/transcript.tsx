@@ -159,7 +159,8 @@ function useTranscript(client: BoardroomClient, roomId: string, refreshKey: numb
 interface TurnMarker {
   turn: TurnView;
   round: RoundView;
-  at: string;
+  /** Where the marker sits in time (ms): see `turnMarkers`. */
+  at: number;
 }
 
 const MARKER_TEXT: Record<string, string> = {
@@ -170,20 +171,28 @@ const MARKER_TEXT: Record<string, string> = {
 
 /**
  * The markers to show among the loaded Messages. A marker goes after the last Message that is
- * not newer than the Turn's end. One that ended before the oldest loaded Message is left out
- * until the earlier Messages are loaded, so it never floats above its context.
+ * not newer than the Turn's end, and never before an earlier Turn of the same Round has ended
+ * (or before that Turn's reply): Stop skips the queued Turns at once, while the running Turn ends
+ * only when its run settles, so end times alone would put a later Turn above an earlier one.
+ * Markers of one Round therefore read in Turn order. One that ended before the oldest loaded
+ * Message is left out until the earlier Messages are loaded, so it never floats above its context.
  */
 function turnMarkers(rounds: readonly RoundView[], messages: readonly MessageView[], hasEarlier: boolean): TurnMarker[] {
-  const oldest = messages[0]?.createdAt;
+  const oldest = messages[0] ? Date.parse(messages[0].createdAt) : undefined;
+  const replyAt = new Map(messages.flatMap((m) => (m.turnId ? [[m.turnId, Date.parse(m.createdAt)] as const] : [])));
   const markers: TurnMarker[] = [];
   for (const round of rounds) {
-    for (const turn of round.turns) {
-      if (turn.status !== "finished" || !turn.finishedAt || turn.outcome === "posted" || turn.outcome === null) continue;
-      if (hasEarlier && oldest !== undefined && Date.parse(turn.finishedAt) < Date.parse(oldest)) continue;
-      markers.push({ turn, round, at: turn.finishedAt });
+    let floor = -Infinity;
+    for (const turn of [...round.turns].sort((a, b) => a.ord - b.ord)) {
+      if (turn.status !== "finished" || !turn.finishedAt) continue;
+      const ended = Date.parse(turn.finishedAt);
+      if (!Number.isNaN(ended)) floor = Math.max(floor, ended, replyAt.get(turn.id) ?? -Infinity);
+      if (turn.outcome === "posted" || turn.outcome === null) continue;
+      if (hasEarlier && oldest !== undefined && floor < oldest) continue;
+      markers.push({ turn, round, at: floor });
     }
   }
-  return markers.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  return markers.sort((a, b) => a.at - b.at || a.round.seq - b.round.seq || a.turn.ord - b.turn.ord);
 }
 
 type TranscriptItem = { kind: "message"; message: MessageView } | { kind: "marker"; marker: TurnMarker };
@@ -193,7 +202,7 @@ function interleave(messages: readonly MessageView[], markers: readonly TurnMark
   const items: TranscriptItem[] = [];
   let next = 0;
   for (const message of messages) {
-    while (next < markers.length && Date.parse(markers[next]!.at) < Date.parse(message.createdAt)) {
+    while (next < markers.length && markers[next]!.at < Date.parse(message.createdAt)) {
       items.push({ kind: "marker", marker: markers[next]! });
       next += 1;
     }
