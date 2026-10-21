@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type Db, type Row, selectMany, selectOne, str, strOrNull, table } from "./sql.js";
+import { type Db, type Row, isoTimestamp, selectMany, selectOne, str, strOrNull, table } from "./sql.js";
 
 export type MessageAuthorKind = "user" | "agent";
 
@@ -30,7 +30,7 @@ export function mapMessage(row: Row): RoomMessage {
     turnId: strOrNull(row.turn_id),
     runId: strOrNull(row.run_id),
     idempotencyKey: strOrNull(row.idempotency_key),
-    createdAt: str(row.created_at),
+    createdAt: isoTimestamp(row.created_at),
   };
 }
 

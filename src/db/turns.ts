@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type Db, type Row, num, selectMany, selectOne, str, strOrNull, table } from "./sql.js";
+import { type Db, type Row, isoTimestamp, isoTimestampOrNull, num, selectMany, selectOne, str, strOrNull, table } from "./sql.js";
 
 export type TurnStatus = "queued" | "running" | "finished";
 export type TurnOutcome = "posted" | "silent" | "failed" | "skipped";
@@ -43,9 +43,9 @@ export function mapTurn(row: Row): Turn {
     sessionId: strOrNull(row.session_id),
     runId: strOrNull(row.run_id),
     messageId: strOrNull(row.message_id),
-    createdAt: str(row.created_at),
-    startedAt: strOrNull(row.started_at),
-    finishedAt: strOrNull(row.finished_at),
+    createdAt: isoTimestamp(row.created_at),
+    startedAt: isoTimestampOrNull(row.started_at),
+    finishedAt: isoTimestampOrNull(row.finished_at),
     hostPending: row.host_pending === true,
   };
 }

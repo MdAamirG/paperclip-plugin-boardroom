@@ -19,10 +19,23 @@ import {
 } from "../host-sql-rules.js";
 import { requireCapability, viaJson } from "./errors.js";
 
-// Match the host's postgres driver: int8 and numeric come back as strings.
+// Match the host's postgres driver: int8 and numeric come back as strings, and date/time types
+// come back as raw Postgres text (`2026-10-21 09:51:15.83+00`), never as Date. The host runs
+// plugin SQL through drizzle's postgres-js driver, whose constructor installs a pass-through
+// parser for exactly these type oids (drizzle-orm/postgres-js/driver.js: "1184", "1082", "1083",
+// "1114", "1182", "1185", "1115", "1231").
+const rawText = (value: string) => value;
 const PARSERS = {
-  [types.INT8]: (value: string) => value,
-  [types.NUMERIC]: (value: string) => value,
+  [types.INT8]: rawText,
+  [types.NUMERIC]: rawText,
+  [types.TIMESTAMPTZ]: rawText, // 1184
+  [types.DATE]: rawText, // 1082
+  [types.TIME]: rawText, // 1083
+  [types.TIMESTAMP]: rawText, // 1114
+  1182: rawText, // date[]
+  1185: rawText, // timestamptz[]
+  1115: rawText, // timestamp[]
+  1231: rawText, // numeric[]
 };
 
 // Booting Postgres takes about a second; loading a snapshot takes about 0.2 s. Each distinct

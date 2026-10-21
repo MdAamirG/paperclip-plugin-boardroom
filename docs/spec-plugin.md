@@ -263,6 +263,7 @@ All tables live in the plugin's database namespace. Every row carries the compan
   - 422 for too many Participants, an agent from another company, the turn cap, or a follow-up task's project, assignee or parent outside the company.
   - 403 for a role that is not allowed.
   - 404 for a Room in another company.
+- **Timestamps:** every timestamp in every response (Rooms, Participants, Messages, Rounds, Turns, the Decision record and work links) is ISO 8601 in UTC with milliseconds, such as `2026-10-21T09:51:15.830Z`. The host's plugin database client returns `timestamptz` columns as Postgres text in the database session's time zone, such as `2026-10-21 09:51:15.83+00` (the host runs plugin SQL through drizzle's postgres-js driver, which passes date and time types through unparsed). So the plugin converts each timestamp column when it maps a row, and never returns the raw text. Fixed-width UTC strings also sort and compare correctly as text. The test harness returns the same Postgres text as the host (amended 2026-10-21).
 
 ### Round engine
 

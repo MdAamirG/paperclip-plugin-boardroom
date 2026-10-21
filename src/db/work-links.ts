@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type Db, type Row, selectMany, selectOne, str, table } from "./sql.js";
+import { type Db, type Row, isoTimestamp, selectMany, selectOne, str, table } from "./sql.js";
 
 export type WorkLinkRelation = "created" | "linked";
 
@@ -21,7 +21,7 @@ export function mapWorkLink(row: Row): WorkLink {
     issueId: str(row.issue_id),
     relation: str(row.relation) as WorkLinkRelation,
     byUserId: str(row.by_user_id),
-    createdAt: str(row.created_at),
+    createdAt: isoTimestamp(row.created_at),
   };
 }
 

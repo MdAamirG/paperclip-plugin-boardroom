@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type Db, type Row, num, selectMany, selectOne, str, strOrNull, table } from "./sql.js";
+import { type Db, type Row, isoTimestamp, isoTimestampOrNull, num, selectMany, selectOne, str, strOrNull, table } from "./sql.js";
 
 export const ROOM_STATUSES = ["open", "closed"] as const;
 export type RoomStatus = (typeof ROOM_STATUSES)[number];
@@ -37,10 +37,10 @@ export function mapRoom(row: Row): Room {
     maxTotalTurns: num(row.max_total_turns),
     decisionMd: strOrNull(row.decision_md),
     decisionByUserId: strOrNull(row.decision_by_user_id),
-    decisionAt: strOrNull(row.decision_at),
-    createdAt: str(row.created_at),
-    updatedAt: str(row.updated_at),
-    closedAt: strOrNull(row.closed_at),
+    decisionAt: isoTimestampOrNull(row.decision_at),
+    createdAt: isoTimestamp(row.created_at),
+    updatedAt: isoTimestamp(row.updated_at),
+    closedAt: isoTimestampOrNull(row.closed_at),
   };
 }
 
@@ -90,7 +90,7 @@ export function listRoomSummaries(db: Db, companyId: string): Promise<RoomSummar
      WHERE r.company_id = $1
      ORDER BY last_activity_at DESC, r.id`,
     [companyId],
-    (row) => ({ ...mapRoom(row), participantCount: num(row.participant_count), lastActivityAt: str(row.last_activity_at) }),
+    (row) => ({ ...mapRoom(row), participantCount: num(row.participant_count), lastActivityAt: isoTimestamp(row.last_activity_at) }),
   );
 }
 

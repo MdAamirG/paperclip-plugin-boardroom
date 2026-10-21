@@ -2,11 +2,12 @@ import { randomUUID } from "node:crypto";
 import {
   type Db,
   type Row,
+  isoTimestamp,
+  isoTimestampOrNull,
   num,
   selectMany,
   selectOne,
   str,
-  strOrNull,
   stringArray,
   table,
   uuidArrayFromJson,
@@ -44,9 +45,9 @@ export function mapRound(row: Row): Round {
     askAll: row.ask_all === true,
     addressedAgentIds: stringArray(row.addressed_agent_ids),
     status: str(row.status) as RoundStatus,
-    createdAt: str(row.created_at),
-    updatedAt: str(row.updated_at),
-    endedAt: strOrNull(row.ended_at),
+    createdAt: isoTimestamp(row.created_at),
+    updatedAt: isoTimestamp(row.updated_at),
+    endedAt: isoTimestampOrNull(row.ended_at),
   };
 }
 

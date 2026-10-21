@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type Db, type Row, num, selectMany, selectOne, str, strOrNull, table } from "./sql.js";
+import { type Db, type Row, isoTimestamp, isoTimestampOrNull, num, selectMany, selectOne, str, table } from "./sql.js";
 
 /** Enforced by the route layer (a count does not fit a constraint); see `countActiveParticipants`. */
 export const MAX_ACTIVE_PARTICIPANTS = 8;
@@ -24,8 +24,8 @@ export function mapParticipant(row: Row): RoomParticipant {
     agentId: str(row.agent_id),
     addedByUserId: str(row.added_by_user_id),
     position: num(row.position),
-    addedAt: str(row.added_at),
-    removedAt: strOrNull(row.removed_at),
+    addedAt: isoTimestamp(row.added_at),
+    removedAt: isoTimestampOrNull(row.removed_at),
   };
 }
 

@@ -45,8 +45,10 @@ describe("PGlite database swap", () => {
     );
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ body: "hello", pinned: true });
-    // Rows cross the worker RPC as JSON, so timestamps arrive as ISO strings.
-    expect(typeof rows[0]!.created_at).toBe("string");
+    // The host runs plugin SQL through drizzle's postgres-js driver, which leaves timestamptz
+    // values as Postgres text (not Date, not ISO): `2026-10-21 09:51:15.83+00`. The offset is the
+    // session TimeZone's, so it depends on the machine here.
+    expect(rows[0]!.created_at).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?[+-]\d{2}(:\d{2})?$/);
   });
 
   it("can read whitelisted core tables and their seeded rows", async () => {
