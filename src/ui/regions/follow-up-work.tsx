@@ -45,7 +45,7 @@ const issueLabel = (issue: { identifier: string | null; title: string }) => [iss
  */
 function defaultParent(workLinks: WorkLinkView[]): PickedIssue | null {
   const link = workLinks.find((l) => l.relation === "linked" && l.issue);
-  return link?.issue ? { id: link.issue.id, label: issueLabel(link.issue) } : null;
+  return link?.issue ? { id: link.issue.id, label: issueLabel(link.issue), projectId: link.issue.projectId } : null;
 }
 
 function FollowUpWorkPanel({ companyId, detail, reloadRoom }: RegionProps) {

@@ -191,7 +191,18 @@ describe("create follow-up work", () => {
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Do it" } });
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(posts(api, WORK)).toHaveLength(1));
-    expect(posts(api, WORK)[0]!.body).toEqual({ title: "Do it", companyId: COMPANY_ID });
+    expect(posts(api, WORK)[0]!.body).toEqual({ title: "Do it", projectId: null, companyId: COMPANY_ID });
+  });
+
+  it("sends projectId null when the user picks No project in a Room that has a project", async () => {
+    const view = openCreate();
+    const api = view.api.on("POST", WORK, { workLink: linkView(), issue: issueView(), planSaved: true });
+    expect(screen.getByRole("combobox", { name: "Project" })).toHaveValue("project-7");
+    fireEvent.change(screen.getByRole("combobox", { name: "Project" }), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Do it" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(posts(api, WORK)).toHaveLength(1));
+    expect(posts(api, WORK)[0]!.body).toEqual({ title: "Do it", projectId: null, companyId: COMPANY_ID });
   });
 
   it("offers the Room's linked task as the parent by default, and sends it", async () => {
@@ -209,7 +220,7 @@ describe("create follow-up work", () => {
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Do it" } });
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(posts(api, WORK)).toHaveLength(1));
-    expect(posts(api, WORK)[0]!.body).toEqual({ title: "Do it", parentId: "issue-2", companyId: COMPANY_ID });
+    expect(posts(api, WORK)[0]!.body).toEqual({ title: "Do it", projectId: null, parentId: "issue-2", companyId: COMPANY_ID });
   });
 
   it("creates a top-level task when the default parent is removed, or when the Room has no linked task", async () => {
@@ -223,7 +234,7 @@ describe("create follow-up work", () => {
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Do it" } });
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(posts(api, WORK)).toHaveLength(1));
-    expect(posts(api, WORK)[0]!.body).toEqual({ title: "Do it", companyId: COMPANY_ID });
+    expect(posts(api, WORK)[0]!.body).toEqual({ title: "Do it", projectId: null, companyId: COMPANY_ID });
     view.unmount();
 
     // Only tasks the Room created (and an unreadable link) are no default parent.
@@ -243,7 +254,68 @@ describe("create follow-up work", () => {
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Do it" } });
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(posts(api, WORK)).toHaveLength(1));
-    expect(posts(api, WORK)[0]!.body).toEqual({ title: "Do it", parentId: "issue-9", companyId: COMPANY_ID });
+    expect(posts(api, WORK)[0]!.body).toEqual({ title: "Do it", projectId: null, parentId: "issue-9", companyId: COMPANY_ID });
+  });
+
+  it("sets the project to the default parent's project, and labels the empty option honestly while a parent is set", async () => {
+    const detail = detailFixture({
+      room: { projectId: "project-7" },
+      workLinks: [linkView({ id: "link-2", issueId: "issue-2", relation: "linked", issue: issueView({ id: "issue-2", identifier: "PAP-2", title: "Pricing review", projectId: "project-8" }) })],
+    });
+    const view = openCreate(detail);
+    const api = view.api.on("POST", WORK, { workLink: linkView(), issue: issueView(), planSaved: true });
+    const project = screen.getByRole("combobox", { name: "Project" });
+    expect(project).toHaveValue("project-8");
+    // A sub-task with no project of its own takes its parent's: the empty option says so.
+    expect(within(project).getByRole("option", { name: "Same as parent task" })).toHaveValue("");
+    expect(within(project).queryByRole("option", { name: "No project" })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Do it" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(posts(api, WORK)).toHaveLength(1));
+    expect(posts(api, WORK)[0]!.body).toEqual({ title: "Do it", projectId: "project-8", parentId: "issue-2", companyId: COMPANY_ID });
+  });
+
+  it("sets the project to a searched parent's project, keeps a later manual choice, and restores the Room's project when the parent is removed", async () => {
+    const view = openCreate();
+    const api = view.api
+      .on("GET", `host:/companies/${COMPANY_ID}/issues`, [
+        { id: "issue-9", identifier: "PAP-9", title: "Pricing review", projectId: "project-8" },
+        { id: "issue-10", identifier: "PAP-10", title: "Pricing follow-up", projectId: null },
+      ])
+      .on("POST", WORK, { workLink: linkView(), issue: issueView(), planSaved: true });
+    const project = () => screen.getByRole("combobox", { name: "Project" });
+    const pick = async (name: string) => {
+      fireEvent.change(screen.getByLabelText("Search for a parent task"), { target: { value: "pricing" } });
+      fireEvent.click(screen.getByRole("button", { name: "Search" }));
+      fireEvent.click(await screen.findByRole("button", { name }));
+    };
+    expect(project()).toHaveValue("project-7");
+
+    await pick("PAP-9 Pricing review");
+    expect(project()).toHaveValue("project-8");
+
+    // The user's own choice stays until the parent changes again.
+    fireEvent.change(project(), { target: { value: "project-7" } });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Do it" } });
+    expect(project()).toHaveValue("project-7");
+
+    // Removing the parent goes back to the Room's project.
+    fireEvent.change(project(), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Remove parent" }));
+    expect(project()).toHaveValue("project-7");
+    expect(within(project()).getByRole("option", { name: "No project" })).toBeInTheDocument();
+
+    // A parent with no project leaves the task with none.
+    await pick("PAP-10 Pricing follow-up");
+    expect(project()).toHaveValue("");
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Remove parent" })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Remove parent" }));
+    await pick("PAP-9 Pricing review");
+    fireEvent.change(project(), { target: { value: "project-7" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(posts(api, WORK)).toHaveLength(1));
+    expect(posts(api, WORK)[0]!.body).toEqual({ title: "Do it", projectId: "project-7", parentId: "issue-9", companyId: COMPANY_ID });
   });
 
   it("asks for a title and sends nothing without one", () => {

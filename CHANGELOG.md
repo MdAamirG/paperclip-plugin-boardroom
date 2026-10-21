@@ -7,9 +7,11 @@ All notable changes to this plugin are recorded here. The format follows [Keep a
 ### Added
 
 - Follow-up work can be created as a sub-task of another issue of the company (`parentId`). The form proposes the issue the Room was opened from as the parent; the person can remove it or search for another one. The plugin checks that the parent exists in the Room's company before it creates anything (422 `parent_not_in_company`). The work list shows "Sub-task of <issue>". Without a parent, the issue is top-level as before.
+- A sub-task is filed under its parent's project by default. The form sets the project to the parent's when a parent is proposed or picked (a project chosen afterwards is kept), and goes back to the Room's project when the parent is removed. The API does the same when `projectId` is absent. A sub-task always has its parent's project unless another project is named, as the host enforces; while a parent is set, the form's empty project choice reads "Same as parent task".
 
 ### Fixed
 
+- "No project" in the create-work form is honoured. The form sent nothing, so the server filed the task under the Room's project anyway. It now sends `projectId: null`, which the API treats as no project; an absent `projectId` still means the default.
 - A failed Turn shows the run's real error (the reason the host's run page shows), on one line and at most 500 characters, instead of only "Run failed".
 - Turn markers read in Turn order after Stop. The skipped later Turns no longer show above the stopped Turn, or above a reply that an earlier Turn posted after the Stop.
 - The per-agent cost table fits the side column: agent and spend columns, with short token counts and the Turn outcomes on lines under the agent's name (exact counts in tooltips).

@@ -3,7 +3,7 @@
  * sub-task of another issue of the company), link an existing issue, and unlink either. Any
  * non-viewer may do all three, also in a closed Room.
  */
-import type { PluginApiResponse, PluginContext } from "@paperclipai/plugin-sdk";
+import type { Issue, PluginApiResponse, PluginContext } from "@paperclipai/plugin-sdk";
 import { BOARDROOM_PLUGIN_ID } from "../constants.js";
 import { bumpRoomUpdatedAt, deleteWorkLink, getWorkLink, insertWorkLink, type Room } from "../db/index.js";
 import { requireLevel } from "./access.js";
@@ -13,7 +13,7 @@ import { ApiError, badRequest, conflict, ok, unprocessable } from "./errors.js";
 import { announceRoomChanged } from "./live.js";
 import { loadRoom } from "./rooms.js";
 import type { AddWorkLinkRequest, CreateWorkResponse, RemoveWorkLinkResponse } from "./types.js";
-import { isUuid, optionalId, readBody, requiredString } from "./validation.js";
+import { isUuid, nullableId, optionalId, readBody, requiredString } from "./validation.js";
 import { toWorkIssueView, withIssues, type ParentReads } from "./work-view.js";
 
 /** The origin kind of every issue the Boardroom creates: the plugin key form the host accepts (`plugin:<key>`). */
@@ -38,7 +38,8 @@ function issueNotInCompany(issueId: string) {
 interface ValidatedWork {
   title: string;
   description: string | undefined;
-  projectId: string | undefined;
+  /** A project id, `null` for "no project" (null or blank in the body), `undefined` when absent (the default). */
+  projectId: string | null | undefined;
   assigneeAgentId: string | undefined;
   assigneeUserId: string | undefined;
   priority: Priority | undefined;
@@ -62,19 +63,35 @@ function parseWorkBody(body: Record<string, unknown>): ValidatedWork {
   }
   const assigneeAgentId = optionalId(body, "assigneeAgentId");
   const assigneeUserId = optionalId(body, "assigneeUserId");
+  const projectId = nullableId(body, "projectId");
   if (assigneeAgentId !== null && assigneeUserId !== null) {
     throw badRequest("A task has one assignee: send an agent or a user, not both", { field: "assigneeAgentId" });
   }
   return {
     title: requiredString(body, "title", ISSUE_TITLE_MAX),
     description: optionalText(body, "description", DESCRIPTION_MAX),
-    projectId: optionalId(body, "projectId")?.toLowerCase(),
+    projectId: typeof projectId === "string" ? projectId.toLowerCase() : projectId,
     assigneeAgentId: assigneeAgentId?.toLowerCase(),
     assigneeUserId: assigneeUserId ?? undefined,
     priority: (priority ?? undefined) as Priority | undefined,
     plan: optionalText(body, "plan", PLAN_MAX),
     parentId: optionalId(body, "parentId")?.toLowerCase(),
   };
+}
+
+/**
+ * The project of the new task (undefined: none). A named project wins. A sub-task otherwise takes its
+ * parent's project, also when the body sent null: the host's issue service gives a child with a null
+ * or absent project its parent's (`issueData.projectId == null` in `services/issues.ts`), so "no
+ * project" cannot be honoured under a parent that has one. The plugin passes the parent's project
+ * itself, so the result does not rest on that inheritance. A top-level task has none when the body
+ * sent null, and the Room's when the field was absent.
+ */
+function workProject(named: string | null | undefined, parent: Issue | null, room: Room): string | undefined {
+  if (typeof named === "string") return named;
+  if (parent) return parent.projectId ?? undefined;
+  if (named === null) return undefined;
+  return room.projectId ?? undefined;
 }
 
 /** A failure of the host's issue creation, as a response with the host's message and a matching status. */
@@ -93,10 +110,9 @@ export const createWork: RouteHandler = async ({ ctx, input, actor }) => {
   requireLevel(actor, "post");
   const v = parseWorkBody(readBody(input));
 
-  // The project defaults to the Room's. An explicit one must belong to the company: the host may
-  // not check it, and a task filed under another company's project would be a boundary leak.
-  const projectId = v.projectId ?? room.projectId ?? undefined;
-  if (v.projectId !== undefined) {
+  // A named project must belong to the company: the host may not check it, and a task filed under
+  // another company's project would be a boundary leak.
+  if (typeof v.projectId === "string") {
     const project = isUuid(v.projectId) ? await ctx.projects.get(v.projectId, companyId) : null;
     if (!project || project.companyId !== companyId) {
       throw unprocessable("project_not_in_company", "The project does not belong to this company", { projectId: v.projectId });
@@ -113,13 +129,16 @@ export const createWork: RouteHandler = async ({ ctx, input, actor }) => {
   // accident (its workspace-inheritance lookup answers "not found"), so the plugin checks first.
   // An unknown parent and another company's look the same.
   const parents: ParentReads = new Map();
+  let parent: Issue | null = null;
   if (v.parentId !== undefined) {
-    const parent = isUuid(v.parentId) ? await ctx.issues.get(v.parentId, companyId) : null;
+    parent = isUuid(v.parentId) ? await ctx.issues.get(v.parentId, companyId) : null;
     if (!parent || parent.companyId !== companyId) {
       throw unprocessable("parent_not_in_company", "The parent task does not exist in this company", { parentId: v.parentId });
     }
     parents.set(parent.id, Promise.resolve(parent));
   }
+
+  const projectId = workProject(v.projectId, parent, room);
 
   if (v.assigneeUserId !== undefined) {
     const members = await ctx.access.members.list({ companyId });

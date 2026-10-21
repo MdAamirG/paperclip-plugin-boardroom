@@ -207,6 +207,12 @@ export interface CreateWorkRequest {
   companyId: string;
   title: string;
   description?: string | null;
+  /**
+   * A project of the company; null or blank for no project; absent for the default. The default is the
+   * parent's project for a sub-task and the Room's project otherwise. A sub-task without a named project
+   * always has its parent's project (none if the parent has none), also when null is sent: the host
+   * gives a child with no project its parent's.
+   */
   projectId?: string | null;
   assigneeAgentId?: string | null;
   assigneeUserId?: string | null;

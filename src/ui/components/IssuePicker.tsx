@@ -7,6 +7,8 @@ import { ErrorNotice } from "./ErrorNotice.js";
 export interface PickedIssue {
   id: string;
   label: string;
+  /** The issue's project, when known (null: none). The create-work form files a sub-task under it. */
+  projectId?: string | null;
 }
 
 /**
@@ -96,7 +98,7 @@ export function IssuePicker({
                   type="button"
                   className="br-pick-button"
                   onClick={() => {
-                    onChange({ id: issue.id, label });
+                    onChange({ id: issue.id, label, projectId: issue.projectId ?? null });
                     setResults(null);
                   }}
                 >

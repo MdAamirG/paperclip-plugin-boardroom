@@ -8,10 +8,17 @@ import { IssuePicker, type PickedIssue } from "./IssuePicker.js";
 
 const TITLE_MAX = 500;
 
+/** The project the form shows for a parent: the parent's own, else the Room's when there is no parent. */
+const projectFor = (parent: PickedIssue | null, roomProjectId: string | null) => (parent ? (parent.projectId ?? "") : (roomProjectId ?? ""));
+
 /**
- * "Create follow-up work": title, description, project (the Room's by default), assignee, optional
- * parent task (`defaultParent`, the Room's linked task, until removed) and optional plan. A refused
- * create shows the server's message above the footer and keeps every value.
+ * "Create follow-up work": title, description, project, assignee, optional parent task
+ * (`defaultParent`, the Room's linked task, until removed) and optional plan. The project follows the
+ * parent: the parent's project while one is set, the Room's without one. Each change of parent resets
+ * it; a project picked after that is kept. The empty project choice is sent as `projectId: null`;
+ * under a parent it means the parent's project (the host gives a sub-task with no project its
+ * parent's), so it is labelled "Same as parent task" there instead of "No project".
+ * A refused create shows the server's message above the footer and keeps every value.
  * Cancel on the left, Create on the right, in one row.
  */
 export function CreateWorkForm({
@@ -34,9 +41,14 @@ export function CreateWorkForm({
   const ids = { title: useId(), description: useId(), project: useId(), assignee: useId(), parent: useId(), plan: useId(), titleError: useId() };
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [projectId, setProjectId] = useState(roomProjectId ?? "");
+  const [projectId, setProjectId] = useState(() => projectFor(defaultParent, roomProjectId));
   const [assignee, setAssignee] = useState("");
   const [parent, setParent] = useState<PickedIssue | null>(defaultParent);
+
+  function changeParent(next: PickedIssue | null) {
+    setParent(next);
+    setProjectId(projectFor(next, roomProjectId));
+  }
   const [plan, setPlan] = useState("");
   const [titleError, setTitleError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<Error | null>(null);
@@ -57,7 +69,7 @@ export function CreateWorkForm({
       const response = await client.createWork(roomId, {
         title: title.trim(),
         ...(description.trim() ? { description: description.trim() } : {}),
-        ...(projectId ? { projectId } : {}),
+        projectId: projectId || null,
         ...(kind === "agent" && id ? { assigneeAgentId: id } : {}),
         ...(kind === "user" && id ? { assigneeUserId: id } : {}),
         ...(parent ? { parentId: parent.id } : {}),
@@ -103,7 +115,13 @@ export function CreateWorkForm({
         <span id={ids.project} className="br-label">
           Project
         </span>
-        <ProjectPicker companyId={companyId} value={projectId} onChange={setProjectId} placeholder="Project" noneLabel="No project" />
+        <ProjectPicker
+          companyId={companyId}
+          value={projectId}
+          onChange={setProjectId}
+          placeholder="Project"
+          noneLabel={parent ? "Same as parent task" : "No project"}
+        />
       </div>
 
       <div className="br-field" role="group" aria-labelledby={ids.assignee}>
@@ -123,7 +141,7 @@ export function CreateWorkForm({
         <span id={ids.parent} className="br-label">
           Parent task (optional)
         </span>
-        <IssuePicker companyId={companyId} value={parent} onChange={setParent} removeLabel="Remove parent" searchLabel="Search for a parent task" />
+        <IssuePicker companyId={companyId} value={parent} onChange={changeParent} removeLabel="Remove parent" searchLabel="Search for a parent task" />
       </div>
 
       <div className="br-field" role="group" aria-labelledby={ids.plan}>

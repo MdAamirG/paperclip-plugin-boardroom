@@ -227,6 +227,8 @@ export interface HostIssue {
   id: string;
   identifier: string | null;
   title: string;
+  /** The host's issue list carries it; a sub-task created under this issue takes it by default. */
+  projectId?: string | null;
 }
 
 /** The company's agents from the host board API, for the participant picker. */

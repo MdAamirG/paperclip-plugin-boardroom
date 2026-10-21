@@ -127,7 +127,8 @@ export class HostRecords {
     // Issues and comments live in the SDK harness; record what the plugin creates so a restart keeps it.
     // A parent is checked as the host's issue service does: it reads the parent for workspace
     // inheritance within the company, so an unknown or foreign parent fails with that lookup's
-    // "not found" (the status is lost across the RPC), and a child with no project takes the parent's.
+    // "not found" (the status is lost across the RPC), and a child with a null or absent project takes
+    // the parent's (`issueData.projectId == null` in the host's `services/issues.ts`).
     const createIssue = ctx.issues.create.bind(ctx.issues);
     const getIssue = ctx.issues.get.bind(ctx.issues);
     ctx.issues.create = async (input) => {
@@ -135,7 +136,7 @@ export class HostRecords {
       if (input.parentId) {
         const parent = inCompany(input.parentId, input.companyId) ? await getIssue(input.parentId, input.companyId) : null;
         if (!parent) throw new Error("Workspace inheritance issue not found");
-        if (input.projectId === undefined && parent.projectId) args = { ...input, projectId: parent.projectId };
+        if (input.projectId == null && parent.projectId) args = { ...input, projectId: parent.projectId };
       }
       const issue = await createIssue(args);
       issueCompany.set(issue.id, issue.companyId);

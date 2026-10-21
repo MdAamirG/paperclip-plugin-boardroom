@@ -29,3 +29,13 @@ export function optionalId(body: Record<string, unknown>, field: string): string
   const trimmed = value.trim();
   return trimmed === "" ? null : trimmed;
 }
+
+/**
+ * Like `optionalId`, but keeps "absent" apart from "cleared": `undefined` when the field is absent,
+ * `null` when it is null or blank, else the trimmed string. For fields where absent means "the default"
+ * and null means "none".
+ */
+export function nullableId(body: Record<string, unknown>, field: string): string | null | undefined {
+  if (body[field] === undefined) return undefined;
+  return optionalId(body, field);
+}

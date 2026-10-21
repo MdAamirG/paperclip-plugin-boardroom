@@ -167,6 +167,26 @@ describe("create follow-up work", () => {
     expect(issue!.projectId).toBe(other);
   });
 
+  it("files the task under no project when the body sends projectId null or blank, even when the Room has one", async () => {
+    const h = await start();
+    const company = await h.seedCompany();
+    const roomProject = seedProject(h, company.id, "Room project");
+    const room = await openRoom(h, company, { projectId: roomProject });
+    const captured = captureCreates(h);
+
+    for (const body of [{ title: "A", projectId: null }, { title: "B", projectId: "  " }]) {
+      const response = await createWork(h, company, room.id, body);
+      expect(response.status).toBe(201);
+      expect(response.body.issue.projectId).toBeNull();
+      expect((await h.ctx.issues.get(response.body.issue.id, company.id))!.projectId).toBeNull();
+    }
+    // Absent still means the Room's project.
+    const absent = await createWork(h, company, room.id, { title: "C" });
+    expect(absent.body.issue.projectId).toBe(roomProject);
+    expect(captured.map((c) => c.input.projectId)).toEqual([undefined, undefined, roomProject]);
+    expect(h.activity.filter((e) => e.message === "Work created").map((e) => e.metadata?.projectId)).toEqual([null, null, roomProject]);
+  });
+
   it("refuses a project or assignee of another company before creating anything", async () => {
     const h = await start();
     const company = await h.seedCompany();
@@ -297,6 +317,68 @@ describe("follow-up work as a sub-task", () => {
     }
     expect(captured.map((c) => "parentId" in c.input)).toEqual([false, false, false]);
     expect(h.activity.filter((e) => e.message === "Work created").map((e) => e.metadata?.parentId)).toEqual([null, null, null]);
+  });
+
+  it("files a sub-task under its parent's project when no project is sent, and passes it to the host explicitly", async () => {
+    const h = await start();
+    const company = await h.seedCompany();
+    const roomProject = seedProject(h, company.id, "Room project");
+    const parentProject = seedProject(h, company.id, "Parent project");
+    const room = await openRoom(h, company, { projectId: roomProject });
+    const parent = await h.ctx.issues.create({ companyId: company.id, title: "Pricing review", projectId: parentProject });
+    const captured = captureCreates(h);
+
+    const response = await createWork(h, company, room.id, { title: "Raise prices", parentId: parent.id });
+    expect(response.status).toBe(201);
+    expect(captured[0]!.input.projectId).toBe(parentProject);
+    expect(response.body.issue.projectId).toBe(parentProject);
+    expect((await h.ctx.issues.get(response.body.issue.id, company.id))!.projectId).toBe(parentProject);
+  });
+
+  it("files a sub-task of a parent with no project under no project, not the Room's", async () => {
+    const h = await start();
+    const company = await h.seedCompany();
+    const roomProject = seedProject(h, company.id, "Room project");
+    const room = await openRoom(h, company, { projectId: roomProject });
+    const parent = await h.ctx.issues.create({ companyId: company.id, title: "No project parent" });
+    const captured = captureCreates(h);
+
+    const response = await createWork(h, company, room.id, { title: "Raise prices", parentId: parent.id });
+    expect(response.status).toBe(201);
+    expect("projectId" in captured[0]!.input).toBe(false);
+    expect(response.body.issue.projectId).toBeNull();
+  });
+
+  it("files a sub-task under a named project instead of the parent's or the Room's", async () => {
+    const h = await start();
+    const company = await h.seedCompany();
+    const roomProject = seedProject(h, company.id, "Room project");
+    const parentProject = seedProject(h, company.id, "Parent project");
+    const other = seedProject(h, company.id, "Other");
+    const room = await openRoom(h, company, { projectId: roomProject });
+    const parent = await h.ctx.issues.create({ companyId: company.id, title: "Pricing review", projectId: parentProject });
+
+    const response = await createWork(h, company, room.id, { title: "Raise prices", parentId: parent.id, projectId: other });
+    expect(response.status).toBe(201);
+    expect(response.body.issue.projectId).toBe(other);
+  });
+
+  it("keeps a sub-task in its parent's project when the body sends projectId null, as the host would anyway", async () => {
+    // The host's issue service gives a child with a null or absent project its parent's project
+    // (`issueData.projectId == null`), so "no project" cannot be honoured for a sub-task of a parent
+    // that has one. The plugin says so and sends the parent's project itself.
+    const h = await start();
+    const company = await h.seedCompany();
+    const roomProject = seedProject(h, company.id, "Room project");
+    const parentProject = seedProject(h, company.id, "Parent project");
+    const room = await openRoom(h, company, { projectId: roomProject });
+    const parent = await h.ctx.issues.create({ companyId: company.id, title: "Pricing review", projectId: parentProject });
+    const captured = captureCreates(h);
+
+    const response = await createWork(h, company, room.id, { title: "Raise prices", parentId: parent.id, projectId: null });
+    expect(response.status).toBe(201);
+    expect(captured[0]!.input.projectId).toBe(parentProject);
+    expect(response.body.issue.projectId).toBe(parentProject);
   });
 
   it("refuses a parent of another company, an unknown parent or a malformed id before creating anything", async () => {
