@@ -262,6 +262,83 @@ describe("create follow-up work", () => {
   });
 });
 
+describe("follow-up work as a sub-task", () => {
+  it("creates the task as a child of a parent in the company, and shows the parent on the work list", async () => {
+    const h = await start();
+    const company = await h.seedCompany();
+    const room = await openRoom(h, company);
+    const parent = await h.ctx.issues.create({ companyId: company.id, title: "Pricing review" });
+    const captured = captureCreates(h);
+
+    const response = await createWork(h, company, room.id, { title: "Raise prices", parentId: parent.id.toUpperCase() });
+    expect(response.status).toBe(201);
+    expect(captured[0]!.input.parentId).toBe(parent.id);
+    const child = await h.ctx.issues.get(response.body.issue.id, company.id);
+    expect(child!.parentId).toBe(parent.id);
+    expect(response.body.issue.parent).toEqual({ id: parent.id, identifier: null, title: "Pricing review" });
+
+    const detail = (await getDetail(h, company, room.id)).body;
+    expect(detail.workLinks[0]!.issue!.parent).toEqual({ id: parent.id, identifier: null, title: "Pricing review" });
+    expect(h.activity.find((e) => e.message === "Work created")?.metadata).toMatchObject({ parentId: parent.id });
+  });
+
+  it("creates a top-level task when no parent is sent, even when the Room has a linked task", async () => {
+    const h = await start();
+    const company = await h.seedCompany();
+    const linked = await h.ctx.issues.create({ companyId: company.id, title: "The issue the Room is about" });
+    const room = await openRoom(h, company, { linkedIssueId: linked.id });
+    const captured = captureCreates(h);
+
+    for (const body of [{ title: "A" }, { title: "B", parentId: null }, { title: "C", parentId: "  " }]) {
+      const response = await createWork(h, company, room.id, body);
+      expect(response.status).toBe(201);
+      expect(response.body.issue.parent).toBeNull();
+      expect((await h.ctx.issues.get(response.body.issue.id, company.id))!.parentId).toBeNull();
+    }
+    expect(captured.map((c) => "parentId" in c.input)).toEqual([false, false, false]);
+    expect(h.activity.filter((e) => e.message === "Work created").map((e) => e.metadata?.parentId)).toEqual([null, null, null]);
+  });
+
+  it("refuses a parent of another company, an unknown parent or a malformed id before creating anything", async () => {
+    const h = await start();
+    const company = await h.seedCompany();
+    const stranger = await h.seedCompany();
+    const room = await openRoom(h, company);
+    const theirs = await h.ctx.issues.create({ companyId: stranger.id, title: "Theirs" });
+    const captured = captureCreates(h);
+
+    expectError(await createWork(h, company, room.id, { title: "A", parentId: theirs.id }), 422, "parent_not_in_company");
+    expectError(await createWork(h, company, room.id, { title: "A", parentId: randomUUID() }), 422, "parent_not_in_company");
+    expectError(await createWork(h, company, room.id, { title: "A", parentId: "nope" }), 422, "parent_not_in_company");
+    expectError(await createWork(h, company, room.id, { title: "A", parentId: 7 }), 400, "invalid_request");
+    expect(captured).toEqual([]);
+    expect(await h.ctx.issues.list({ companyId: company.id })).toEqual([]);
+    expect((await getDetail(h, company, room.id)).body.workLinks).toEqual([]);
+    expect(h.activity.filter((e) => e.message.startsWith("Work"))).toEqual([]);
+  });
+
+  it("shows a parent that can no longer be read by its id only, and a top-level task with no parent", async () => {
+    const h = await start();
+    const company = await h.seedCompany();
+    const room = await openRoom(h, company);
+    const parent = await h.ctx.issues.create({ companyId: company.id, title: "Parent" });
+    const child = (await createWork(h, company, room.id, { title: "Child", parentId: parent.id })).body.issue;
+    await createWork(h, company, room.id, { title: "Top level" });
+
+    const get = h.ctx.issues.get.bind(h.ctx.issues);
+    h.ctx.issues.get = async (issueId, companyId) => {
+      if (issueId === parent.id) throw new Error("host unavailable");
+      return get(issueId, companyId);
+    };
+    const links = (await getDetail(h, company, room.id)).body.workLinks;
+    expect(links.map((l) => [l.issue!.title, l.issue!.parent])).toEqual([
+      ["Child", { id: parent.id, identifier: null, title: null }],
+      ["Top level", null],
+    ]);
+    expect(child.parent).toMatchObject({ id: parent.id });
+  });
+});
+
 describe("link and unlink", () => {
   it("links an issue of the company as `linked`, refuses a second link with 409, and an issue of another company with 404", async () => {
     const h = await start();

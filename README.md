@@ -17,7 +17,7 @@ The terms below are used the same way everywhere in the plugin (the full glossar
 - **Message**: a durable, author-attributed contribution to a Room by the Owner, another board user, or a Participant. A Message without a mention is a note: no run starts.
 - **Round**: one human-initiated pass in which each addressed agent gets at most one Turn, after which control returns to the human. Mention agents with `@`, or use "Ask all" to address every active Participant in join order.
 - **Turn**: a single agent run that reads the Room and posts at most one Message. Turns run one at a time, in order. A Turn can end posted, silent (the run produced no reply), failed or skipped.
-- **Follow-up work**: an ordinary Paperclip issue created from a Room (with an optional plan document) or an existing issue linked to it. Either way the issue shows a "From Room" chip.
+- **Follow-up work**: an ordinary Paperclip issue created from a Room (with an optional plan document, and optionally as a sub-task of another issue) or an existing issue linked to it. Either way the issue shows a "From Room" chip.
 - **Decision record**: the outcome the Owner writes down on a Room: what was decided and why. It belongs to the Room, not to any issue.
 
 Rooms are not issues: they do not appear in the issue list. Follow-up work does.
@@ -75,6 +75,8 @@ The manifest declares these capabilities (the 0.x list). Each is needed for a sp
 The plugin also reads the host tables `companies` (foreign keys only), `heartbeat_runs`, `cost_events` and `agents` (the manifest's `coreReadTables`) for run results and cost.
 
 Follow-up work uses `issues.read`, `issues.create` (the new task has origin kind `plugin:mdaamirg.boardroom`, origin id = the Room id and `actor.actorUserId` = the acting user) and `issue.documents.write` (the optional `plan` document). The host's own HTTP status for a refused task creation does not reach the plugin, so a refusal is answered 422 `issue_create_failed` with the host's message, unless the error carries its own status. A user assignee must be an active member of the company (422 `user_not_in_company`).
+
+Follow-up work can be created as a sub-task: the form has a "Parent task" field, and the request sends `parentId`. When the Room has a linked task (the one picked when the Room was opened, or the oldest linked one), the form offers it as the parent; remove it for a top-level task, or search for another. The server never picks a parent itself: without `parentId` the task is top-level. The parent must be an issue of the Room's company; an unknown parent or another company's is refused with 422 `parent_not_in_company` before anything is created. The work list shows "Sub-task of PAP-3" under such a task. As in any host issue creation, a sub-task with no project takes its parent's project.
 
 The "From Room" chip is a `toolbarButton` slot on issues. It calls `GET /issues/:issueId/rooms`, which reads `work_links` only (a created or a linked task shows it), scoped to the company the host resolves from the issue.
 

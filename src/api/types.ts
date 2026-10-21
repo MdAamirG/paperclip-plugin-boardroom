@@ -50,6 +50,15 @@ export interface WorkIssueView {
   assigneeAgentName: string | null;
   assigneeUserId: string | null;
   projectId: string | null;
+  /** The parent issue when this is a sub-task, else null. Identifier and title are null when the parent can no longer be read. */
+  parent: WorkParentView | null;
+}
+
+/** The parent of a sub-task, as the work list names it ("Sub-task of PAP-3"). */
+export interface WorkParentView {
+  id: string;
+  identifier: string | null;
+  title: string | null;
 }
 
 /** A work link with the issue it points to. `issue` is null when the issue can no longer be read. */
@@ -204,6 +213,11 @@ export interface CreateWorkRequest {
   priority?: "critical" | "high" | "medium" | "low" | null;
   /** Markdown body of the new issue's `plan` document. */
   plan?: string | null;
+  /**
+   * Create the task as a sub-task of this issue of the company. Absent, null or blank: a top-level task.
+   * The server never picks a parent itself; the page offers the Room's linked task by default.
+   */
+  parentId?: string | null;
 }
 
 export interface CreateWorkResponse {

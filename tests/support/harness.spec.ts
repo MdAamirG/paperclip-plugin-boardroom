@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { definePlugin, type PluginApiRequestInput, type PluginContext } from "@paperclipai/plugin-sdk";
 import type { PaperclipPluginManifestV1 } from "@paperclipai/shared";
 import { afterEach, describe, expect, it } from "vitest";
@@ -141,6 +142,31 @@ describe("seed helpers", () => {
     const b = await harness.seedCompany({ agents: ["B1", "B2"] });
     expect(a.id).not.toBe(b.id);
     expect((await harness.ctx.agents.list({ companyId: b.id })).map((x) => x.name).sort()).toEqual(["B1", "B2"]);
+  });
+});
+
+describe("host issue records", () => {
+  it("refuses a parent the company does not have, as the host's workspace-inheritance lookup does", async () => {
+    harness = await createBoardroomHarness({ everyCompanyConfigured: true, migrationsDir: FIXTURE_MIGRATIONS });
+    const company = await harness.seedCompany();
+    const stranger = await harness.seedCompany();
+    const theirs = await harness.ctx.issues.create({ companyId: stranger.id, title: "Theirs" });
+    for (const parentId of [theirs.id, randomUUID()]) {
+      await expect(harness.ctx.issues.create({ companyId: company.id, title: "Child", parentId })).rejects.toThrow("Workspace inheritance issue not found");
+    }
+    expect(await harness.ctx.issues.list({ companyId: company.id })).toEqual([]);
+  });
+
+  it("creates a child of a parent in the company, inheriting the parent's project when none is given", async () => {
+    harness = await createBoardroomHarness({ everyCompanyConfigured: true, migrationsDir: FIXTURE_MIGRATIONS });
+    const company = await harness.seedCompany();
+    const projectId = randomUUID();
+    const otherProjectId = randomUUID();
+    const parent = await harness.ctx.issues.create({ companyId: company.id, title: "Parent", projectId });
+    const child = await harness.ctx.issues.create({ companyId: company.id, title: "Child", parentId: parent.id });
+    expect(child).toMatchObject({ parentId: parent.id, projectId });
+    const elsewhere = await harness.ctx.issues.create({ companyId: company.id, title: "Elsewhere", parentId: parent.id, projectId: otherProjectId });
+    expect(elsewhere).toMatchObject({ parentId: parent.id, projectId: otherProjectId });
   });
 });
 

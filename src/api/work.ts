@@ -1,6 +1,7 @@
 /**
- * Follow-up work (ticket 12): create an ordinary issue that points back to the Room, link an
- * existing issue, and unlink either. Any non-viewer may do all three, also in a closed Room.
+ * Follow-up work (ticket 12): create an ordinary issue that points back to the Room (optionally as a
+ * sub-task of another issue of the company), link an existing issue, and unlink either. Any
+ * non-viewer may do all three, also in a closed Room.
  */
 import type { PluginApiResponse, PluginContext } from "@paperclipai/plugin-sdk";
 import { BOARDROOM_PLUGIN_ID } from "../constants.js";
@@ -13,7 +14,7 @@ import { announceRoomChanged } from "./live.js";
 import { loadRoom } from "./rooms.js";
 import type { AddWorkLinkRequest, CreateWorkResponse, RemoveWorkLinkResponse } from "./types.js";
 import { isUuid, optionalId, readBody, requiredString } from "./validation.js";
-import { toWorkIssueView, withIssues } from "./work-view.js";
+import { toWorkIssueView, withIssues, type ParentReads } from "./work-view.js";
 
 /** The origin kind of every issue the Boardroom creates: the plugin key form the host accepts (`plugin:<key>`). */
 export const WORK_ORIGIN_KIND = `plugin:${BOARDROOM_PLUGIN_ID}` as const;
@@ -42,6 +43,7 @@ interface ValidatedWork {
   assigneeUserId: string | undefined;
   priority: Priority | undefined;
   plan: string | undefined;
+  parentId: string | undefined;
 }
 
 function optionalText(body: Record<string, unknown>, field: string, max: number): string | undefined {
@@ -71,6 +73,7 @@ function parseWorkBody(body: Record<string, unknown>): ValidatedWork {
     assigneeUserId: assigneeUserId ?? undefined,
     priority: (priority ?? undefined) as Priority | undefined,
     plan: optionalText(body, "plan", PLAN_MAX),
+    parentId: optionalId(body, "parentId")?.toLowerCase(),
   };
 }
 
@@ -106,6 +109,18 @@ export const createWork: RouteHandler = async ({ ctx, input, actor }) => {
     }
   }
 
+  // A sub-task's parent must be an issue of this company. The host only rejects a foreign parent by
+  // accident (its workspace-inheritance lookup answers "not found"), so the plugin checks first.
+  // An unknown parent and another company's look the same.
+  const parents: ParentReads = new Map();
+  if (v.parentId !== undefined) {
+    const parent = isUuid(v.parentId) ? await ctx.issues.get(v.parentId, companyId) : null;
+    if (!parent || parent.companyId !== companyId) {
+      throw unprocessable("parent_not_in_company", "The parent task does not exist in this company", { parentId: v.parentId });
+    }
+    parents.set(parent.id, Promise.resolve(parent));
+  }
+
   if (v.assigneeUserId !== undefined) {
     const members = await ctx.access.members.list({ companyId });
     const isMember = members.some(
@@ -128,6 +143,7 @@ export const createWork: RouteHandler = async ({ ctx, input, actor }) => {
       ...(v.assigneeAgentId !== undefined ? { assigneeAgentId: v.assigneeAgentId } : {}),
       ...(v.assigneeUserId !== undefined ? { assigneeUserId: v.assigneeUserId } : {}),
       ...(v.priority !== undefined ? { priority: v.priority } : {}),
+      ...(v.parentId !== undefined ? { parentId: v.parentId } : {}),
       originKind: WORK_ORIGIN_KIND,
       originId: room.id,
       actor: { actorUserId: actor.userId },
@@ -175,10 +191,11 @@ export const createWork: RouteHandler = async ({ ctx, input, actor }) => {
     title: issue.title,
     relation: "created",
     projectId: issue.projectId ?? null,
+    parentId: issue.parentId ?? null,
     planSaved: v.plan === undefined ? null : planSaved,
   });
 
-  const view = await toWorkIssueView(ctx, issue);
+  const view = await toWorkIssueView(ctx, issue, parents);
   const body: CreateWorkResponse = { workLink: { ...link, issue: view }, issue: view, planSaved };
   if (planError !== undefined) body.planError = planError;
   return ok(body, 201);

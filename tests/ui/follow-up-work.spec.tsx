@@ -23,6 +23,7 @@ function issueView(overrides: Partial<WorkIssueView> = {}): WorkIssueView {
     assigneeAgentName: "Ada",
     assigneeUserId: null,
     projectId: null,
+    parent: null,
     ...overrides,
   };
 }
@@ -79,6 +80,24 @@ describe("follow-up work list", () => {
     expect(within(items[1]!).getByTestId("status-badge")).toHaveAttribute("data-status", "ok");
     expect(items[1]).toHaveTextContent("Linked by Board user abcdef12");
     expect(items[1]).toHaveTextContent("Unassigned");
+  });
+
+  it("names the parent of a sub-task with a link to it, and falls back to the title or the id", () => {
+    renderRegion(
+      detailFixture({
+        workLinks: [
+          linkView({ issue: issueView({ parent: { id: "issue-3", identifier: "PAP-3", title: "Pricing review" } }) }),
+          linkView({ id: "link-2", issueId: "issue-2", issue: issueView({ id: "issue-2", identifier: "PAP-2", title: "B", parent: { id: "issue-4", identifier: null, title: "Untitled parent" } }) }),
+          linkView({ id: "link-3", issueId: "issue-5", issue: issueView({ id: "issue-5", identifier: "PAP-5", title: "C", parent: { id: "99999999-aaaa", identifier: null, title: null } }) }),
+        ],
+      }),
+    );
+    const items = screen.getAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("Sub-task of PAP-3");
+    expect(within(items[0]!).getByRole("link", { name: "PAP-3" })).toHaveAttribute("href", "/C1/issues/PAP-3");
+    expect(within(items[1]!).getByRole("link", { name: "Untitled parent" })).toHaveAttribute("href", "/C1/issues/issue-4");
+    expect(items[2]).toHaveTextContent("Sub-task of Task 99999999");
+    expect(screen.getAllByText(/Sub-task of/)).toHaveLength(3);
   });
 
   it("shows an empty message, and a row for a task that can no longer be read, which can still be unlinked", () => {
@@ -173,6 +192,58 @@ describe("create follow-up work", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(posts(api, WORK)).toHaveLength(1));
     expect(posts(api, WORK)[0]!.body).toEqual({ title: "Do it", companyId: COMPANY_ID });
+  });
+
+  it("offers the Room's linked task as the parent by default, and sends it", async () => {
+    const detail = detailFixture({
+      workLinks: [
+        linkView({ issueId: "issue-1", relation: "created" }),
+        linkView({ id: "link-2", issueId: "issue-2", relation: "linked", issue: issueView({ id: "issue-2", identifier: "PAP-2", title: "Pricing review" }) }),
+        linkView({ id: "link-3", issueId: "issue-3", relation: "linked", issue: issueView({ id: "issue-3", identifier: "PAP-3", title: "Later link" }) }),
+      ],
+    });
+    const view = openCreate(detail);
+    const api = view.api.on("POST", WORK, { workLink: linkView(), issue: issueView(), planSaved: true });
+    const parent = screen.getByRole("group", { name: "Parent task (optional)" });
+    expect(parent).toHaveTextContent("PAP-2 Pricing review");
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Do it" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(posts(api, WORK)).toHaveLength(1));
+    expect(posts(api, WORK)[0]!.body).toEqual({ title: "Do it", parentId: "issue-2", companyId: COMPANY_ID });
+  });
+
+  it("creates a top-level task when the default parent is removed, or when the Room has no linked task", async () => {
+    const detail = detailFixture({
+      workLinks: [linkView({ id: "link-2", issueId: "issue-2", relation: "linked", issue: issueView({ id: "issue-2", identifier: "PAP-2", title: "Pricing review" }) })],
+    });
+    const view = openCreate(detail);
+    const api = view.api.on("POST", WORK, { workLink: linkView(), issue: issueView(), planSaved: true });
+    fireEvent.click(screen.getByRole("button", { name: "Remove parent" }));
+    expect(screen.getByRole("group", { name: "Parent task (optional)" })).not.toHaveTextContent("PAP-2");
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Do it" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(posts(api, WORK)).toHaveLength(1));
+    expect(posts(api, WORK)[0]!.body).toEqual({ title: "Do it", companyId: COMPANY_ID });
+    view.unmount();
+
+    // Only tasks the Room created (and an unreadable link) are no default parent.
+    openCreate(detailFixture({ workLinks: [linkView(), linkView({ id: "link-9", issueId: "issue-9", relation: "linked", issue: null })] }));
+    expect(screen.getByLabelText("Search for a parent task")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove parent" })).not.toBeInTheDocument();
+  });
+
+  it("searches the company's tasks for another parent", async () => {
+    const view = openCreate(detailFixture());
+    const api = view.api
+      .on("GET", `host:/companies/${COMPANY_ID}/issues`, [{ id: "issue-9", identifier: "PAP-9", title: "Pricing review" }])
+      .on("POST", WORK, { workLink: linkView(), issue: issueView(), planSaved: true });
+    fireEvent.change(screen.getByLabelText("Search for a parent task"), { target: { value: "pricing" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    fireEvent.click(await screen.findByRole("button", { name: "PAP-9 Pricing review" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Do it" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(posts(api, WORK)).toHaveLength(1));
+    expect(posts(api, WORK)[0]!.body).toEqual({ title: "Do it", parentId: "issue-9", companyId: COMPANY_ID });
   });
 
   it("asks for a title and sends nothing without one", () => {

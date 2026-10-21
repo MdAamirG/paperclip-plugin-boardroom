@@ -4,33 +4,39 @@ import type { CreateWorkResponse } from "../../api/types.js";
 import { useBoardroomClient } from "../api.js";
 import { toError } from "../hooks.js";
 import { ErrorNotice } from "./ErrorNotice.js";
+import { IssuePicker, type PickedIssue } from "./IssuePicker.js";
 
 const TITLE_MAX = 500;
 
 /**
  * "Create follow-up work": title, description, project (the Room's by default), assignee, optional
- * plan. A refused create shows the server's message above the footer and keeps every value.
+ * parent task (`defaultParent`, the Room's linked task, until removed) and optional plan. A refused
+ * create shows the server's message above the footer and keeps every value.
  * Cancel on the left, Create on the right, in one row.
  */
 export function CreateWorkForm({
   companyId,
   roomId,
   roomProjectId,
+  defaultParent = null,
   onCreated,
   onCancel,
 }: {
   companyId: string;
   roomId: string;
   roomProjectId: string | null;
+  /** The parent offered when the form opens; the user can remove it or search for another. */
+  defaultParent?: PickedIssue | null;
   onCreated: (response: CreateWorkResponse) => void;
   onCancel: () => void;
 }) {
   const client = useBoardroomClient(companyId);
-  const ids = { title: useId(), description: useId(), project: useId(), assignee: useId(), plan: useId(), titleError: useId() };
+  const ids = { title: useId(), description: useId(), project: useId(), assignee: useId(), parent: useId(), plan: useId(), titleError: useId() };
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [projectId, setProjectId] = useState(roomProjectId ?? "");
   const [assignee, setAssignee] = useState("");
+  const [parent, setParent] = useState<PickedIssue | null>(defaultParent);
   const [plan, setPlan] = useState("");
   const [titleError, setTitleError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<Error | null>(null);
@@ -54,6 +60,7 @@ export function CreateWorkForm({
         ...(projectId ? { projectId } : {}),
         ...(kind === "agent" && id ? { assigneeAgentId: id } : {}),
         ...(kind === "user" && id ? { assigneeUserId: id } : {}),
+        ...(parent ? { parentId: parent.id } : {}),
         ...(plan.trim() ? { plan } : {}),
       });
       onCreated(response);
@@ -110,6 +117,13 @@ export function CreateWorkForm({
           placeholder="Assignee"
           noneLabel="No assignee"
         />
+      </div>
+
+      <div className="br-field" role="group" aria-labelledby={ids.parent}>
+        <span id={ids.parent} className="br-label">
+          Parent task (optional)
+        </span>
+        <IssuePicker companyId={companyId} value={parent} onChange={setParent} removeLabel="Remove parent" searchLabel="Search for a parent task" />
       </div>
 
       <div className="br-field" role="group" aria-labelledby={ids.plan}>

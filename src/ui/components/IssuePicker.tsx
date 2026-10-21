@@ -17,10 +17,16 @@ export function IssuePicker({
   companyId,
   value,
   onChange,
+  removeLabel = "Remove linked task",
+  searchLabel = "Search tasks to link",
 }: {
   companyId: string;
   value: PickedIssue | null;
   onChange: (issue: PickedIssue | null) => void;
+  /** The button that clears the picked task. */
+  removeLabel?: string;
+  /** The accessible name of the search box. */
+  searchLabel?: string;
 }) {
   const api = useBoardroomApi();
   const inputId = useId();
@@ -49,7 +55,7 @@ export function IssuePicker({
       <div className="br-row">
         <span className="br-chip">{value.label}</span>
         <button type="button" className="br-btn" onClick={() => onChange(null)}>
-          Remove linked task
+          {removeLabel}
         </button>
       </div>
     );
@@ -63,7 +69,7 @@ export function IssuePicker({
           type="search"
           className="br-input br-grow"
           placeholder="Search tasks by title or identifier"
-          aria-label="Search tasks to link"
+          aria-label={searchLabel}
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {

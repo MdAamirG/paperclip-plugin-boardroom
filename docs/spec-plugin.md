@@ -151,6 +151,10 @@ A later plugin release requires a host that has them.
 76. As a plugin author, I want to write an activity entry attributed to a verified active human member, so that audit shows who acted through my plugin.
 77. As an instance admin, I want each human-attributed action to require its own declared capability, so that I can see what a plugin may do before I install it.
 
+### Added in 0.1.1
+
+78. As a board user, I want to create follow-up work as a sub-task of an issue (by default the issue the Room is about), so that the outcome is filed under the work it belongs to (paperclipai/paperclip#14143).
+
 ## Implementation Decisions
 
 ### Packaging and compatibility
@@ -256,7 +260,7 @@ All tables live in the plugin's database namespace. Every row carries the compan
   - A repeated idempotency key returns the original result.
 - **Errors:**
   - 409 for a second active Round, a closed Room, or a membership change during a Round.
-  - 422 for too many Participants, an agent from another company, or the turn cap.
+  - 422 for too many Participants, an agent from another company, the turn cap, or a follow-up task's project, assignee or parent outside the company.
   - 403 for a role that is not allowed.
   - 404 for a Room in another company.
 
@@ -320,9 +324,16 @@ This part is carried over from the closed decision "Round engine and turn dispat
   - origin kind `plugin:<plugin key>`;
   - origin id set to the Room id;
   - the acting user as the creator and responsible user;
-  - the project defaulting to the Room's project.
+  - the project defaulting to the Room's project;
+  - optionally a parent issue (`parentId`), which makes the new issue a sub-task.
 
   An optional plan is written as the new issue's `plan` document. A `created` work link is recorded. This drops the earlier requirement for a `manual` origin; the plugin origin is the back-link. These issues stay visible in issue lists, because only plugin operation issues are hidden.
+- **Sub-tasks** (added 2026-10-21 for 0.1.1, paperclipai/paperclip#14143):
+  - The create request takes an optional `parentId`. Absent, null or blank means a top-level issue. The server never picks a parent itself, so "no parent" stays expressible and an API caller gets what it sends.
+  - The plugin checks the parent before creating anything: it must be an issue of the Room's company, read with the company id. An unknown parent, another company's, or a malformed id is refused with 422 `parent_not_in_company`; the plugin does not say which. The host does not check the parent's company as such: its issue service fails such a create only through the workspace-inheritance lookup of the parent within the company ("Workspace inheritance issue not found"). The host also refuses a conversation as a parent; that refusal reaches the page as 422 `issue_create_failed` with the host's message.
+  - The page offers a default parent: the Room's oldest `linked` work link whose issue can still be read, which is the issue picked when the Room was opened, if any. Tasks the Room created are its outcomes, so they are never the default. The user can remove the parent or search the company's issues for another.
+  - The new issue inherits what any host sub-task inherits, such as the parent's execution workspace and, when it has no project, the parent's project.
+  - The work list shows the parent of each sub-task ("Sub-task of PAP-3", linking to the parent). A parent that cannot be read shows by its id. The "Work created" activity entry records the `parentId`.
 - **Linking:** linking an existing issue of the same company records a `linked` work link, and unlinking deletes it. Both are allowed after a Room closes.
 - **The "From Room" chip:** the issue page's plugin toolbar slot shows "From Room: <title>" only when a work link exists for that issue.
 - **The Decision record** is a field on the Room, edited by the Owner or a company owner or admin. There is no Room issue, so there is no document for it.

@@ -33,7 +33,7 @@ A single agent run that reads the Room and posts at most one Message.
 _Avoid_: wakeup, reply
 
 **Follow-up work**:
-An ordinary issue created from a Room (with an optional plan) or an existing issue linked to it. Either way the issue shows that it came from the Room.
+An ordinary issue created from a Room (with an optional plan, optionally as a sub-task of another issue) or an existing issue linked to it. Either way the issue shows that it came from the Room.
 _Avoid_: output, action item
 
 **Decision record**:

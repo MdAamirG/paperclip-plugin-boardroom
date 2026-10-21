@@ -4,6 +4,7 @@ import type { StatusBadgeVariant } from "@paperclipai/plugin-sdk/ui";
 import type { WorkLinkView } from "../../api/types.js";
 import { BoardroomApiError, useBoardroomClient } from "../api.js";
 import { CreateWorkForm } from "../components/CreateWorkForm.js";
+import type { PickedIssue } from "../components/IssuePicker.js";
 import { ErrorNotice } from "../components/ErrorNotice.js";
 import { LinkWorkForm } from "../components/LinkWorkForm.js";
 import { formatTimestamp, shortId } from "../format.js";
@@ -35,6 +36,17 @@ export function FollowUpWorkRegion(props: RegionProps) {
 }
 
 type Mode = "idle" | "create" | "link";
+
+const issueLabel = (issue: { identifier: string | null; title: string }) => [issue.identifier, issue.title].filter(Boolean).join(" ");
+
+/**
+ * The parent "Create follow-up work" offers: the Room's oldest readable `linked` task (the one picked
+ * when the Room was opened, if any). Tasks the Room created are its outcomes, not what it is about.
+ */
+function defaultParent(workLinks: WorkLinkView[]): PickedIssue | null {
+  const link = workLinks.find((l) => l.relation === "linked" && l.issue);
+  return link?.issue ? { id: link.issue.id, label: issueLabel(link.issue) } : null;
+}
 
 function FollowUpWorkPanel({ companyId, detail, reloadRoom }: RegionProps) {
   const client = useBoardroomClient(companyId);
@@ -111,6 +123,7 @@ function FollowUpWorkPanel({ companyId, detail, reloadRoom }: RegionProps) {
           companyId={companyId}
           roomId={room.id}
           roomProjectId={room.projectId}
+          defaultParent={defaultParent(workLinks)}
           onCancel={() => setMode("idle")}
           onCreated={(response) => {
             setMode("idle");
@@ -142,7 +155,9 @@ function WorkRow({ link, busy, error, onUnlink }: { link: WorkLinkView; busy: bo
   const { userId } = useHostContext();
   const navigation = useHostNavigation();
   const issue = link.issue;
-  const label = issue ? [issue.identifier, issue.title].filter(Boolean).join(" ") : `Task ${shortId(link.issueId)}`;
+  const label = issue ? issueLabel(issue) : `Task ${shortId(link.issueId)}`;
+  const parent = issue?.parent ?? null;
+  const parentLabel = parent ? (parent.identifier ?? parent.title) : null;
   const badge = issue ? statusBadge(issue.status) : { label: "Unavailable", variant: "warning" as StatusBadgeVariant };
   const assignee = issue?.assigneeAgentId
     ? (issue.assigneeAgentName ?? `Agent ${shortId(issue.assigneeAgentId)}`)
@@ -167,6 +182,18 @@ function WorkRow({ link, busy, error, onUnlink }: { link: WorkLinkView; busy: bo
         {link.relation === "created" ? "Created" : "Linked"} by {who} on {formatTimestamp(link.createdAt)}
         {issue ? ` · ${assignee ? `Assigned to ${assignee}` : "Unassigned"}` : " · This task can no longer be read"}
       </p>
+      {parent ? (
+        <p className="br-muted br-small">
+          Sub-task of{" "}
+          {parentLabel ? (
+            <a className="br-work-link" {...navigation.linkProps(`/issues/${parent.identifier ?? parent.id}`)}>
+              {parentLabel}
+            </a>
+          ) : (
+            `Task ${shortId(parent.id)}`
+          )}
+        </p>
+      ) : null}
       <div className="br-row">
         <button type="button" className="br-btn" onClick={onUnlink} disabled={busy} aria-label={`Unlink ${label}`}>
           {busy ? "Unlinking…" : "Unlink"}
