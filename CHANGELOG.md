@@ -2,6 +2,25 @@
 
 All notable changes to this plugin are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.1] - Unreleased
+
+### Added
+
+- Follow-up work can be created as a sub-task of another issue of the company (`parentId`). The form proposes the issue the Room was opened from as the parent; the person can remove it or search for another one. The plugin checks that the parent exists in the Room's company before it creates anything (422 `parent_not_in_company`). The work list shows "Sub-task of <issue>". Without a parent, the issue is top-level as before.
+
+### Fixed
+
+- A failed Turn shows the run's real error (the reason the host's run page shows), on one line and at most 500 characters, instead of only "Run failed".
+- Turn markers read in Turn order after Stop. The skipped later Turns no longer show above the stopped Turn, or above a reply that an earlier Turn posted after the Stop.
+- The per-agent cost table fits the side column: agent and spend columns, with short token counts and the Turn outcomes on lines under the agent's name (exact counts in tooltips).
+- Every timestamp in the API is ISO 8601 UTC (`2026-10-21T09:51:15.830Z`). On a real host, timestamps came back as Postgres text in the server's time zone (`2026-10-21 09:51:15.83+00`), which some browsers cannot parse.
+- The reply prompt asks for the reply text without a heading, a label such as "Message:", or the agent's name.
+- README: how to upgrade an installed Boardroom.
+
+### Known limits
+
+- The plan document saved with follow-up work has no author (`createdByUserId` is empty): the host's plugin document call does not take an acting user. The issue's creator and the "Work created" activity entry still record the user.
+
 ## [0.1.0] - 2026-10-11
 
 First release, published to npm as `paperclip-plugin-boardroom`. Checked by hand on a local Paperclip instance (see `docs/manual-check-0.1.0.md`); the fixes for that check are listed under Fixed.

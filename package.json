@@ -1,6 +1,6 @@
 {
   "name": "paperclip-plugin-boardroom",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Boardroom: human-led multi-agent discussion Rooms for Paperclip",
   "license": "MIT",

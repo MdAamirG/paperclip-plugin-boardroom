@@ -2,7 +2,7 @@
 
 Boardroom adds human-led discussion **Rooms** to [Paperclip](https://github.com/paperclipai/paperclip). A board operator opens a Room on one decision or problem, adds the agents who should take part, and runs Rounds in which each addressed agent takes at most one Turn. The Room ends in a Decision record and ordinary Paperclip issues.
 
-- Version: `0.1.0` (first release; see `CHANGELOG.md`)
+- Version: `0.1.1` (see `CHANGELOG.md`)
 - Manifest id: `mdaamirg.boardroom`
 - Built on the published `@paperclipai/plugin-sdk@2026.1005.0`
 - Licence: MIT
@@ -33,7 +33,7 @@ From npm, with the Paperclip CLI:
 ```bash
 paperclipai plugin install paperclip-plugin-boardroom
 # or pin a version
-paperclipai plugin install paperclip-plugin-boardroom --version 0.1.0
+paperclipai plugin install paperclip-plugin-boardroom --version 0.1.1
 ```
 
 The CLI talks to `http://localhost:3100` by default. For another instance, add `--api-base <url>` or set `PAPERCLIP_API_URL`.
@@ -43,6 +43,15 @@ Or in the board UI: open the Plugin Manager (instance settings, Plugins), choose
 The host puts npm-installed plugins in `~/.paperclip/plugins/`. Every Paperclip instance on the machine shares that folder, even when `PAPERCLIP_HOME` points elsewhere.
 
 A new Room needs at least one agent, so add an agent to the company before you choose **New Room**.
+
+To upgrade an installed Boardroom to the latest version, ask the host to upgrade it (an instance admin; the board UI has no upgrade button yet). Rooms and their data are kept:
+
+```bash
+# find the plugin id
+curl -s http://localhost:3100/api/plugins | jq -r '.[] | select(.pluginKey == "mdaamirg.boardroom") | .id'
+# upgrade it (add {"version": "0.1.1"} as the body to pin a version)
+curl -s -X POST -H 'Content-Type: application/json' -d '{}' http://localhost:3100/api/plugins/<plugin-id>/upgrade
+```
 
 From a local path (for development):
 
